@@ -705,55 +705,81 @@ _cache_time = 0
 CACHE_TTL = 300
 
 def batch_fetch(symbols):
-    """Fetch a batch of symbols in one yfinance call — fast."""
+    """Fetch symbols via yfinance — cloud-safe small batches, threads=False."""
     result = {}
     if not symbols:
         return result
-    try:
-        raw = yf.download(symbols, period='2d', interval='1d',
-                          progress=False, threads=True, group_by='ticker',
-                          auto_adjust=True)
-        if raw.empty:
-            return result
-        single = len(symbols) == 1
-        for sym in symbols:
-            try:
-                close = raw['Close'] if single else raw[sym]['Close']
-                close = close.dropna()
-                if close.empty:
-                    continue
-                price = round(float(close.iloc[-1]), 2)
-                prev  = round(float(close.iloc[-2]), 2) if len(close) >= 2 else price
-                result[sym] = (price, prev)
-            except:
-                pass
-    except:
-        pass
+    BATCH = 25  # smaller batches for cloud reliability
+    for i in range(0, len(symbols), BATCH):
+        batch = symbols[i:i+BATCH]
+        try:
+            raw = yf.download(batch, period='5d', interval='1d',
+                              progress=False, threads=False,
+                              group_by='ticker', auto_adjust=True)
+            if raw.empty:
+                continue
+            single = len(batch) == 1
+            for sym in batch:
+                try:
+                    close = raw['Close'] if single else raw[sym]['Close']
+                    close = close.dropna()
+                    if close.empty:
+                        continue
+                    price = round(float(close.iloc[-1]), 2)
+                    prev  = round(float(close.iloc[-2]), 2) if len(close) >= 2 else price
+                    result[sym] = (price, prev)
+                except:
+                    pass
+        except Exception as e:
+            print(f"batch_fetch error batch {i}: {e}")
     return result
 
 def get_quotes_for(symbols):
     """Return quote dicts for a list of symbols, using cache where fresh."""
-    global _cache_time
     now = time.time()
     stale = [s for s in symbols if s not in _cache or now - _cache.get(f'{s}_t', 0) > CACHE_TTL]
 
     if stale:
-        BATCH = 100
-        for i in range(0, len(stale), BATCH):
-            fetched = batch_fetch(stale[i:i+BATCH])
-            ts = datetime.utcnow().strftime('%H:%M UTC')
-            for sym, (price, prev) in fetched.items():
-                chg = round(price - prev, 2)
-                pct = round((chg / prev) * 100, 2) if prev else 0
-                meta = STOCK_META.get(sym, {'name': sym, 'sector': 'Equity', 'cap': 'large'})
-                _cache[sym] = {
-                    'symbol': sym, 'name': meta['name'], 'sector': meta['sector'],
-                    'cap': meta['cap'], 'price': price, 'change': chg,
-                    'changePct': pct, 'up': pct >= 0, 'fetchedAt': ts
-                }
-                _cache[f'{sym}_t'] = now
+        fetched = batch_fetch(stale)
+        ts = datetime.utcnow().strftime('%H:%M UTC')
+        for sym, (price, prev) in fetched.items():
+            chg = round(price - prev, 2)
+            pct = round((chg / prev) * 100, 2) if prev else 0
+            meta = STOCK_META.get(sym, {'name': sym, 'sector': 'Equity', 'cap': 'large'})
+            _cache[sym] = {
+                'symbol': sym, 'name': meta['name'], 'sector': meta['sector'],
+                'cap': meta['cap'], 'price': price, 'change': chg,
+                'changePct': pct, 'up': pct >= 0, 'fetchedAt': ts
+            }
+            _cache[f'{sym}_t'] = now
 
     return [_cache[s] for s in symbols if s in _cache and _cache[s].get('price', 0) > 0]
+
+def _warm_cache():
+    """Background thread: pre-fetch top stocks so first request is fast."""
+    import threading
+    def _run():
+        time.sleep(8)  # let gunicorn finish booting first
+        print("⏳ Warming cache with top stocks...")
+        top = TICKER_TAPE_SYMS + ['BAC','JPM','GS','XOM','CVX','UNH','LLY','MRK',
+                                   'AMZN','TSLA','SBUX','NKE','HD','WMT','COST']
+        fetched = batch_fetch(list(dict.fromkeys(top)))  # dedupe
+        ts = datetime.utcnow().strftime('%H:%M UTC')
+        now = time.time()
+        for sym, (price, prev) in fetched.items():
+            chg = round(price - prev, 2)
+            pct = round((chg / prev) * 100, 2) if prev else 0
+            meta = STOCK_META.get(sym, {'name': sym, 'sector': 'Equity', 'cap': 'large'})
+            _cache[sym] = {
+                'symbol': sym, 'name': meta['name'], 'sector': meta['sector'],
+                'cap': meta['cap'], 'price': price, 'change': chg,
+                'changePct': pct, 'up': pct >= 0, 'fetchedAt': ts
+            }
+            _cache[f'{sym}_t'] = now
+        print(f"✅ Cache warmed: {len(fetched)} symbols ready")
+    threading.Thread(target=_run, daemon=True).start()
+
+_warm_cache()
 
 # ── Serve frontend ─────────────────────────────────────────────────────────
 @app.route('/')
@@ -776,7 +802,13 @@ def get_quotes():
             if (sector in ('All', '') or m['sector'].lower() == sector.lower())
             and (not target_cap or m['cap'] == target_cap)]
 
-    return jsonify(get_quotes_for(syms))
+    # Limit to 50 per request to avoid cloud timeouts
+    syms = syms[:50]
+    quotes = get_quotes_for(syms)
+
+    if not quotes:
+        return jsonify({'loading': True, 'message': 'Prices are loading — please wait 30 seconds and try again.'})
+    return jsonify(quotes)
 
 # ── Market indices ─────────────────────────────────────────────────────────
 @app.route('/api/indices')
@@ -784,16 +816,20 @@ def get_indices():
     result = []
     for sym in INDEX_SYMBOLS:
         try:
-            raw = yf.download(sym, period='2d', interval='1d', progress=False, auto_adjust=True)
-            close = raw['Close'].dropna()
+            tk = yf.Ticker(sym)
+            hist = tk.history(period='5d', interval='1d')
+            close = hist['Close'].dropna()
+            if close.empty:
+                raise ValueError('no data')
             price = round(float(close.iloc[-1]), 2)
             prev  = round(float(close.iloc[-2]), 2) if len(close) >= 2 else price
             pct   = round(((price - prev) / prev) * 100, 2) if prev else 0
             result.append({'symbol': sym, 'name': INDEX_NAMES.get(sym, sym),
                            'price': price, 'changePct': pct, 'up': pct >= 0})
-        except:
+        except Exception as e:
+            print(f"Index {sym} error: {e}")
             result.append({'symbol': sym, 'name': INDEX_NAMES.get(sym, sym),
-                           'price': 0, 'changePct': 0, 'up': True})
+                           'price': None, 'changePct': 0, 'up': True})
     return jsonify(result)
 
 # ── News feed ──────────────────────────────────────────────────────────────

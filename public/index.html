@@ -380,22 +380,44 @@ function updateIndices(indices) {
   indices.forEach(idx => {
     const ids = map[idx.symbol];
     if (!ids) return;
-    document.getElementById(ids[0]).textContent = idx.price.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+    const priceEl = document.getElementById(ids[0]);
     const chgEl = document.getElementById(ids[1]);
-    chgEl.textContent = fmtPct(idx.changePct);
-    chgEl.className = 'index-chg ' + (idx.up ? 'up' : 'down');
+    if (idx.price && idx.price > 0) {
+      priceEl.textContent = idx.price.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+      chgEl.textContent = fmtPct(idx.changePct);
+      chgEl.className = 'index-chg ' + (idx.up ? 'up' : 'down');
+    } else {
+      priceEl.textContent = '--';
+      chgEl.textContent = '--';
+    }
   });
-  // Sentiment based on how many indices are up
-  const upCount = indices.filter(i => i.symbol !== '^VIX' && i.up).length;
-  const total = indices.filter(i => i.symbol !== '^VIX').length;
-  const bullPct = Math.round((upCount / total) * 100);
-  const meter = document.getElementById('sentimentMeter');
-  meter.innerHTML = Array.from({length:10}, (_,i) =>
-    `<div class="s-seg ${i < Math.round(bullPct/10) ? 'bull' : 'bear'}"></div>`
-  ).join('');
+  // Sentiment — only show if we have real price data (price > 0)
+  const realIndices = indices.filter(i => i.symbol !== '^VIX' && i.price && i.price > 0);
   const sentVal = document.getElementById('sentimentVal');
-  sentVal.textContent = bullPct >= 60 ? `Bullish (${bullPct}%)` : bullPct >= 40 ? `Neutral (${bullPct}%)` : `Bearish (${bullPct}%)`;
-  sentVal.style.color = bullPct >= 60 ? 'var(--green)' : bullPct >= 40 ? 'var(--amber)' : 'var(--red)';
+  const meter = document.getElementById('sentimentMeter');
+  if (realIndices.length === 0) {
+    meter.innerHTML = '';
+    sentVal.textContent = 'Loading...';
+    sentVal.style.color = 'var(--muted)';
+  } else {
+    const upCount = realIndices.filter(i => i.up).length;
+    const bullPct = Math.round((upCount / realIndices.length) * 100);
+    meter.innerHTML = Array.from({length:10}, (_,i) =>
+      `<div class="s-seg ${i < Math.round(bullPct/10) ? 'bull' : 'bear'}"></div>`
+    ).join('');
+    sentVal.textContent = bullPct >= 60 ? `Bullish (${bullPct}%)` : bullPct >= 40 ? `Neutral (${bullPct}%)` : `Bearish (${bullPct}%)`;
+    sentVal.style.color = bullPct >= 60 ? 'var(--green)' : bullPct >= 40 ? 'var(--amber)' : 'var(--red)';
+  }
+  // Fix index display — show '--' when no price
+  indices.forEach(idx => {
+    const ids = map[idx.symbol];
+    if (!ids) return;
+    const priceEl = document.getElementById(ids[0]);
+    if (!idx.price || idx.price === 0) {
+      priceEl.textContent = '--';
+      document.getElementById(ids[1]).textContent = '--';
+    }
+  });
 }
 
 // ── News Feed ────────────────────────────────────────────────────────────────
@@ -570,6 +592,22 @@ async function runAnalysis() {
       riskLevel
     };
 
+    // Always fetch fresh filtered quotes before analyzing
+    try {
+      const qRes = await fetch(`/api/quotes?sector=${encodeURIComponent(filters.sector)}&cap=${encodeURIComponent(filters.cap)}`);
+      const qData = await qRes.json();
+      if (Array.isArray(qData) && qData.length > 0) {
+        liveQuotes = qData.filter(q => q.price > 0);
+      } else if (qData && qData.loading) {
+        clearInterval(stepInterval);
+        overlay.classList.remove('active');
+        btn.disabled = false;
+        document.getElementById('resultsContainer').innerHTML =
+          `<div class="error-banner" style="border-color:var(--amber);color:var(--amber)">⏳ Prices are still loading. Please wait 30 seconds and try again.</div>`;
+        return;
+      }
+    } catch(e) { console.warn('Pre-fetch quotes error:', e); }
+
     const res = await fetch('/api/analyze', {
       method: 'POST',
       headers: {'Content-Type':'application/json'},
@@ -630,6 +668,11 @@ async function loadQuotes() {
     if (Array.isArray(data) && data.length > 0) {
       liveQuotes = data.filter(q => q.price > 0);
       buildTicker(liveQuotes);
+    } else if (data && data.loading) {
+      // Prices still warming up — retry in 20s
+      document.getElementById('resultsContainer').innerHTML =
+        `<div class="error-banner" style="border-color:var(--amber);color:var(--amber)">⏳ ${data.message}</div>`;
+      setTimeout(loadQuotes, 20000);
     }
   } catch (e) { console.warn('Quotes error:', e); }
 }
