@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>StockAI — Daily Intelligence Platform</title>
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --surface: #111827;
+    --surface2: #1a2235;
+    --border: #1f2d40;
+    --accent: #7c3aed;
+    --accent2: #a855f7;
+    --green: #10b981;
+    --red: #ef4444;
+    --amber: #f59e0b;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --gold: #fbbf24;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; overflow-x: hidden; }
+
+  /* TICKER TAPE */
+  .ticker-wrap { background: var(--surface); border-bottom: 1px solid var(--border); padding: 8px 0; overflow: hidden; }
+  .ticker-inner { display: flex; gap: 0; white-space: nowrap; animation: tickerScroll 40s linear infinite; }
+  .ticker-item { display: inline-flex; align-items: center; gap: 8px; padding: 0 28px; font-size: 13px; font-weight: 600; }
+  .ticker-item .sym { color: var(--accent); }
+  .ticker-item .price { color: var(--text); }
+  .ticker-item .chg.up { color: var(--green); }
+  .ticker-item .chg.down { color: var(--red); }
+  .ticker-divider { color: var(--border); }
+  @keyframes tickerScroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+  /* HEADER */
+  header { padding: 20px 32px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon { width: 36px; height: 36px; background: linear-gradient(135deg, var(--accent), var(--accent2)); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .logo-text { font-size: 20px; font-weight: 700; background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .logo-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .header-right { display: flex; align-items: center; gap: 16px; }
+  .live-badge { display: flex; align-items: center; gap: 6px; background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.3); border-radius: 20px; padding: 4px 12px; font-size: 12px; color: var(--green); font-weight: 600; }
+  .live-dot { width: 6px; height: 6px; background: var(--green); border-radius: 50%; animation: pulse 1.5s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(1.3)} }
+  .data-sources { font-size: 11px; color: var(--muted); }
+  .data-sources span { color: var(--accent); }
+
+  /* MAIN LAYOUT */
+  .main { display: grid; grid-template-columns: 300px 1fr 320px; gap: 0; height: calc(100vh - 110px); }
+
+  /* FILTERS PANEL */
+  .filters-panel { border-right: 1px solid var(--border); padding: 24px 20px; overflow-y: auto; background: var(--surface); }
+  .panel-title { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; color: var(--muted); text-transform: uppercase; margin-bottom: 20px; }
+  .filter-group { margin-bottom: 24px; }
+  .filter-label { font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 10px; display: block; }
+  .filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 5px 12px; border-radius: 20px; border: 1px solid var(--border); font-size: 12px; cursor: pointer; transition: all 0.2s; color: var(--muted); background: transparent; }
+  .chip:hover { border-color: var(--accent); color: var(--text); }
+  .chip.active { background: var(--accent); border-color: var(--accent); color: white; font-weight: 600; }
+  .chip.active.purple { background: var(--accent2); border-color: var(--accent2); }
+  .chip.active.green { background: var(--green); border-color: var(--green); }
+  .slider-container { margin-top: 8px; }
+  .slider { width: 100%; -webkit-appearance: none; height: 4px; border-radius: 4px; background: var(--border); outline: none; }
+  .slider::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); cursor: pointer; }
+  .slider-labels { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; color: var(--muted); }
+  .slider-val { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+  .risk-bar { display: flex; gap: 4px; margin-top: 8px; }
+  .risk-seg { flex: 1; height: 6px; border-radius: 3px; background: var(--border); cursor: pointer; transition: all 0.2s; }
+  .risk-seg.active-low { background: var(--green); }
+  .risk-seg.active-med { background: var(--amber); }
+  .risk-seg.active-high { background: var(--red); }
+  .risk-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); margin-top: 4px; }
+  .analyze-btn { width: 100%; padding: 14px; background: linear-gradient(135deg, var(--accent), var(--accent2)); border: none; border-radius: 12px; color: white; font-size: 14px; font-weight: 700; cursor: pointer; transition: all 0.2s; margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .analyze-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(59,130,246,0.4); }
+  .analyze-btn:active { transform: translateY(0); }
+  .ai-power { font-size: 10px; color: var(--muted); text-align: center; margin-top: 10px; }
+  .ai-power span { color: var(--accent); }
+
+  /* CENTER — RESULTS */
+  .center-panel { padding: 24px; overflow-y: auto; }
+  .results-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .results-title { font-size: 18px; font-weight: 700; }
+  .results-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .refresh-time { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .refresh-dot { width: 6px; height: 6px; background: var(--green); border-radius: 50%; }
+
+  /* AI SUMMARY BANNER */
+  .ai-summary { background: linear-gradient(135deg, rgba(59,130,246,0.1), rgba(139,92,246,0.1)); border: 1px solid rgba(59,130,246,0.25); border-radius: 14px; padding: 18px 20px; margin-bottom: 24px; display: flex; gap: 16px; align-items: flex-start; }
+  .ai-icon { font-size: 28px; flex-shrink: 0; }
+  .ai-summary-text { font-size: 13px; line-height: 1.6; color: var(--text); }
+  .ai-summary-text strong { color: var(--accent); }
+  .ai-summary-title { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--accent2); margin-bottom: 6px; }
+
+  /* STOCK CARD */
+  .stock-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 14px; cursor: pointer; transition: all 0.25s; position: relative; overflow: hidden; }
+  .stock-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: 4px 0 0 4px; }
+  .stock-card.rank-1::before { background: var(--gold); }
+  .stock-card.rank-2::before { background: #94a3b8; }
+  .stock-card.rank-3::before { background: #a97c50; }
+  .stock-card.rank-4::before, .stock-card.rank-5::before { background: var(--accent); }
+  .stock-card:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 8px 32px rgba(0,0,0,0.3); }
+  .card-expanded { display: none; }
+  .stock-card.open .card-expanded { display: block; }
+  .card-top { display: flex; align-items: center; gap: 16px; }
+  .rank-badge { width: 32px; height: 32px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; flex-shrink: 0; }
+  .rank-1 .rank-badge { background: rgba(251,191,36,0.15); color: var(--gold); }
+  .rank-2 .rank-badge { background: rgba(148,163,184,0.15); color: #94a3b8; }
+  .rank-3 .rank-badge { background: rgba(169,124,80,0.15); color: #a97c50; }
+  .rank-4 .rank-badge, .rank-5 .rank-badge { background: rgba(59,130,246,0.15); color: var(--accent); }
+  .stock-logo { width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 800; flex-shrink: 0; }
+  .card-info { flex: 1; }
+  .card-ticker { font-size: 16px; font-weight: 800; letter-spacing: 0.5px; }
+  .card-name { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .card-sector { font-size: 10px; padding: 2px 8px; border-radius: 10px; margin-top: 4px; display: inline-block; }
+  .card-price-block { text-align: right; }
+  .card-price { font-size: 20px; font-weight: 800; }
+  .card-chg { font-size: 13px; font-weight: 600; margin-top: 2px; }
+  .card-chg.up { color: var(--green); }
+  .card-chg.down { color: var(--red); }
+  .card-target { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .card-target span { color: var(--green); font-weight: 600; }
+  .ai-score-block { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 70px; }
+  .ai-score-label { font-size: 10px; color: var(--muted); font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+  .ai-score-ring { position: relative; width: 52px; height: 52px; }
+  .ai-score-ring svg { transform: rotate(-90deg); }
+  .ai-score-ring circle { fill: none; stroke-width: 4; }
+  .ai-score-ring .bg-ring { stroke: var(--border); }
+  .ai-score-ring .score-ring { stroke-dasharray: 126; stroke-linecap: round; transition: stroke-dashoffset 1.5s ease; }
+  .score-num { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font-size: 14px; font-weight: 800; }
+
+  /* CARD EXPANDED */
+  .card-divider { height: 1px; background: var(--border); margin: 16px 0; }
+  .card-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+  .metric-box { background: var(--surface2); border-radius: 10px; padding: 10px 12px; }
+  .metric-label { font-size: 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+  .metric-val { font-size: 15px; font-weight: 700; margin-top: 3px; }
+  .ai-signals { margin-bottom: 14px; }
+  .signal-title { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+  .signal-item { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; font-size: 12px; line-height: 1.5; color: var(--text); }
+  .signal-icon { font-size: 14px; flex-shrink: 0; margin-top: 1px; }
+  .news-snippets { margin-top: 12px; }
+  .news-item { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .news-source { font-size: 10px; font-weight: 700; color: var(--accent); min-width: 60px; flex-shrink: 0; margin-top: 2px; }
+  .news-headline { font-size: 12px; color: var(--text); line-height: 1.4; }
+  .news-time { font-size: 10px; color: var(--muted); margin-top: 3px; }
+  .news-sentiment { font-size: 10px; padding: 1px 6px; border-radius: 8px; margin-top: 3px; display: inline-block; font-weight: 600; }
+  .sent-positive { background: rgba(16,185,129,0.15); color: var(--green); }
+  .sent-neutral { background: rgba(100,116,139,0.15); color: var(--muted); }
+  .sent-negative { background: rgba(239,68,68,0.15); color: var(--red); }
+
+  /* RIGHT PANEL — NEWS */
+  .news-panel { border-left: 1px solid var(--border); background: var(--surface); overflow-y: auto; }
+  .news-panel-header { padding: 20px 20px 12px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface); z-index: 10; }
+  .news-panel-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .news-panel-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .news-filter-tabs { display: flex; gap: 6px; margin-top: 12px; }
+  .news-tab { padding: 5px 12px; border-radius: 16px; font-size: 11px; font-weight: 600; cursor: pointer; border: 1px solid var(--border); color: var(--muted); transition: all 0.2s; }
+  .news-tab.active { background: var(--accent); border-color: var(--accent); color: white; }
+  .news-feed { padding: 12px 20px; }
+  .feed-item { padding: 14px 0; border-bottom: 1px solid var(--border); }
+  .feed-item:last-child { border-bottom: none; }
+  .feed-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px; }
+  .feed-source { font-size: 10px; font-weight: 700; color: var(--accent); }
+  .feed-time { font-size: 10px; color: var(--muted); }
+  .feed-headline { font-size: 12px; font-weight: 600; color: var(--text); line-height: 1.4; margin-bottom: 5px; }
+  .feed-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+  .feed-tag { font-size: 10px; padding: 2px 7px; border-radius: 8px; background: var(--surface2); color: var(--muted); border: 1px solid var(--border); }
+  .feed-impact { font-size: 10px; padding: 2px 7px; border-radius: 8px; font-weight: 700; }
+  .impact-high { background: rgba(239,68,68,0.15); color: var(--red); }
+  .impact-med { background: rgba(245,158,11,0.15); color: var(--amber); }
+  .impact-low { background: rgba(16,185,129,0.15); color: var(--green); }
+
+  /* LOADING STATE */
+  .loading-overlay { display: none; position: fixed; inset: 0; background: rgba(10,14,26,0.85); backdrop-filter: blur(6px); z-index: 100; align-items: center; justify-content: center; flex-direction: column; gap: 24px; }
+  .loading-overlay.active { display: flex; }
+  .loader-ring { width: 80px; height: 80px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loader-text { font-size: 16px; font-weight: 600; color: var(--text); }
+  .loader-steps { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .loader-step { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; opacity: 0; transform: translateY(6px); transition: all 0.4s; }
+  .loader-step.show { opacity: 1; transform: translateY(0); }
+  .loader-step .step-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+  .loader-step.done .step-dot { background: var(--green); }
+
+  /* EMPTY STATE */
+  .empty-state { text-align: center; padding: 60px 20px; color: var(--muted); }
+  .empty-icon { font-size: 56px; margin-bottom: 16px; opacity: 0.5; }
+  .empty-title { font-size: 16px; font-weight: 600; color: var(--text); margin-bottom: 8px; }
+  .empty-sub { font-size: 13px; line-height: 1.6; }
+
+  /* MARKET OVERVIEW BAR */
+  .market-bar { background: var(--surface2); border-bottom: 1px solid var(--border); padding: 8px 24px; display: flex; gap: 32px; align-items: center; }
+  .market-index { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+  .index-name { color: var(--muted); font-weight: 600; }
+  .index-val { font-weight: 700; }
+  .index-chg { font-weight: 600; }
+  .bar-divider { height: 20px; width: 1px; background: var(--border); }
+  .market-sentiment { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; }
+  .sentiment-label { color: var(--muted); }
+  .sentiment-meter { display: flex; gap: 2px; }
+  .s-seg { width: 20px; height: 8px; border-radius: 2px; background: var(--border); }
+  .s-seg.bull { background: var(--green); }
+  .s-seg.bear { background: var(--red); }
+  .sentiment-val { font-weight: 700; color: var(--green); }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  /* CATALYSTS */
+  .catalysts { margin-bottom: 14px; }
+  .catalyst-item { display: flex; gap: 12px; padding: 12px 14px; background: linear-gradient(135deg, rgba(124,58,237,0.08), rgba(168,85,247,0.08)); border: 1px solid rgba(124,58,237,0.2); border-radius: 12px; margin-bottom: 8px; }
+  .catalyst-num { width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2)); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; color: white; flex-shrink: 0; margin-top: 1px; }
+  .catalyst-body { flex: 1; }
+  .catalyst-title { font-size: 12px; font-weight: 700; color: var(--accent2); margin-bottom: 3px; }
+  .catalyst-desc { font-size: 12px; color: var(--text); line-height: 1.5; }
+
+  /* SPARKLINE */
+  .sparkline-wrap { margin-top: 10px; }
+  .sparkline { width: 100%; height: 40px; }
+</style>
+</head>
+<body>
+
+<!-- LOADING OVERLAY -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loader-ring"></div>
+  <div>
+    <div class="loader-text">🤖 AI Analysis Running...</div>
+    <div class="loader-steps" id="loaderSteps">
+      <div class="loader-step" id="step1"><div class="step-dot"></div>Fetching live prices from Yahoo Finance & Alpha Vantage</div>
+      <div class="loader-step" id="step2"><div class="step-dot"></div>Scanning 2,400+ news articles via NewsAPI</div>
+      <div class="loader-step" id="step3"><div class="step-dot"></div>Running NLP sentiment analysis on headlines</div>
+      <div class="loader-step" id="step4"><div class="step-dot"></div>Applying technical indicator scoring</div>
+      <div class="loader-step" id="step5"><div class="step-dot"></div>Cross-referencing analyst ratings & earnings data</div>
+      <div class="loader-step" id="step6"><div class="step-dot"></div>Generating final AI recommendations...</div>
+    </div>
+  </div>
+</div>
+
+<!-- TICKER TAPE -->
+<div class="ticker-wrap">
+  <div class="ticker-inner" id="tickerInner"></div>
+</div>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">📈</div>
+    <div>
+      <div class="logo-text">StockAI</div>
+      <div class="logo-sub">Daily Intelligence Platform</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="data-sources">Data: <span>Yahoo Finance</span> · <span>Alpha Vantage</span> · <span>NewsAPI</span></div>
+    <div class="live-badge"><div class="live-dot"></div>LIVE DATA</div>
+  </div>
+</header>
+
+<!-- MARKET BAR -->
+<div class="market-bar">
+  <div class="market-index">
+    <span class="index-name">S&P 500</span>
+    <span class="index-val">5,892.40</span>
+    <span class="index-chg up">▲ +0.84%</span>
+  </div>
+  <div class="bar-divider"></div>
+  <div class="market-index">
+    <span class="index-name">NASDAQ</span>
+    <span class="index-val">19,204.17</span>
+    <span class="index-chg up">▲ +1.21%</span>
+  </div>
+  <div class="bar-divider"></div>
+  <div class="market-index">
+    <span class="index-name">DOW</span>
+    <span class="index-val">42,711.26</span>
+    <span class="index-chg down">▼ -0.12%</span>
+  </div>
+  <div class="bar-divider"></div>
+  <div class="market-index">
+    <span class="index-name">VIX</span>
+    <span class="index-val">14.32</span>
+    <span class="index-chg up">▲ +2.1%</span>
+  </div>
+  <div class="market-sentiment">
+    <span class="sentiment-label">Market Sentiment</span>
+    <div class="sentiment-meter">
+      <div class="s-seg bull"></div>
+      <div class="s-seg bull"></div>
+      <div class="s-seg bull"></div>
+      <div class="s-seg bull"></div>
+      <div class="s-seg bull"></div>
+      <div class="s-seg bull"></div>
+      <div class="s-seg bear"></div>
+      <div class="s-seg bear"></div>
+      <div class="s-seg bear"></div>
+      <div class="s-seg bear"></div>
+    </div>
+    <span class="sentiment-val">Bullish (62%)</span>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- LEFT: FILTERS -->
+  <div class="filters-panel">
+    <div class="panel-title">Investment Filters</div>
+
+    <div class="filter-group">
+      <span class="filter-label">Sector</span>
+      <div class="filter-chips" id="sectorChips">
+        <div class="chip active" onclick="toggleChip(this,'sector')">All</div>
+        <div class="chip" onclick="toggleChip(this,'sector')">Technology</div>
+        <div class="chip" onclick="toggleChip(this,'sector')">Healthcare</div>
+        <div class="chip" onclick="toggleChip(this,'sector')">Finance</div>
+        <div class="chip" onclick="toggleChip(this,'sector')">Energy</div>
+        <div class="chip" onclick="toggleChip(this,'sector')">Consumer</div>
+        <div class="chip" onclick="toggleChip(this,'sector')">Industrials</div>
+      </div>
+    </div>
+
+    <div class="filter-group">
+      <span class="filter-label">Market Cap</span>
+      <div class="filter-chips" id="capChips">
+        <div class="chip active" onclick="toggleChip(this,'cap')">All</div>
+        <div class="chip" onclick="toggleChip(this,'cap')">Mega (&gt;$200B)</div>
+        <div class="chip" onclick="toggleChip(this,'cap')">Large ($10–200B)</div>
+        <div class="chip" onclick="toggleChip(this,'cap')">Mid ($2–10B)</div>
+        <div class="chip" onclick="toggleChip(this,'cap')">Small (&lt;$2B)</div>
+      </div>
+    </div>
+
+    <div class="filter-group">
+      <span class="filter-label">Investment Horizon</span>
+      <div class="filter-chips" id="horizonChips">
+        <div class="chip" onclick="toggleChip(this,'horizon')">Today</div>
+        <div class="chip active" onclick="toggleChip(this,'horizon')">1–4 weeks</div>
+        <div class="chip" onclick="toggleChip(this,'horizon')">1–3 months</div>
+        <div class="chip" onclick="toggleChip(this,'horizon')">3–12 months</div>
+        <div class="chip" onclick="toggleChip(this,'horizon')">Long-term</div>
+      </div>
+    </div>
+
+    <div class="filter-group">
+      <span class="filter-label">Min Expected Return</span>
+      <div class="slider-container">
+        <div class="slider-val" id="returnLabel">+5%</div>
+        <input type="range" class="slider" min="1" max="50" value="5" oninput="document.getElementById('returnLabel').textContent='+'+this.value+'%'"/>
+        <div class="slider-labels"><span>+1%</span><span>+50%</span></div>
+      </div>
+    </div>
+
+    <div class="filter-group">
+      <span class="filter-label">Risk Tolerance</span>
+      <div class="risk-bar" id="riskBar">
+        <div class="risk-seg" onclick="setRisk(1)" title="Low"></div>
+        <div class="risk-seg" onclick="setRisk(2)" title="Low-Med"></div>
+        <div class="risk-seg" onclick="setRisk(3)" title="Medium"></div>
+        <div class="risk-seg" onclick="setRisk(4)" title="Med-High"></div>
+        <div class="risk-seg" onclick="setRisk(5)" title="High"></div>
+      </div>
+      <div class="risk-labels"><span>Low</span><span>Medium</span><span>High</span></div>
+    </div>
+
+    <div class="filter-group">
+      <span class="filter-label">AI Signal Strength</span>
+      <div class="filter-chips" id="signalChips">
+        <div class="chip active" onclick="toggleChip(this,'signal')">Any</div>
+        <div class="chip" onclick="toggleChip(this,'signal')">Strong (80+)</div>
+        <div class="chip" onclick="toggleChip(this,'signal')">Very Strong (90+)</div>
+      </div>
+    </div>
+
+    <button class="analyze-btn" onclick="runAnalysis()">
+      <span>🤖</span> Analyze & Generate Ideas
+    </button>
+    <div class="ai-power">Powered by <span>NewsAPI + Alpha Vantage + GPT Analysis</span></div>
+  </div>
+
+  <!-- CENTER: RESULTS -->
+  <div class="center-panel">
+    <div class="results-header">
+      <div>
+        <div class="results-title">Top Stock Ideas</div>
+        <div class="results-sub" id="resultsSub">Apply filters and click Analyze to generate AI-powered recommendations</div>
+      </div>
+      <div class="refresh-time" id="refreshTime"></div>
+    </div>
+
+    <div id="resultsContainer">
+      <div class="empty-state">
+        <div class="empty-icon">🔍</div>
+        <div class="empty-title">No analysis yet</div>
+        <div class="empty-sub">Set your filters on the left and click<br/><strong style="color:var(--accent)">Analyze &amp; Generate Ideas</strong><br/>to get today's top AI stock recommendations.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: NEWS FEED -->
+  <div class="news-panel">
+    <div class="news-panel-header">
+      <div class="news-panel-title">📰 Market Intelligence</div>
+      <div class="news-panel-sub">Live news · AI sentiment scored</div>
+      <div class="news-filter-tabs">
+        <div class="news-tab active" onclick="switchTab(this,'all')">All</div>
+        <div class="news-tab" onclick="switchTab(this,'breaking')">Breaking</div>
+        <div class="news-tab" onclick="switchTab(this,'earnings')">Earnings</div>
+        <div class="news-tab" onclick="switchTab(this,'macro')">Macro</div>
+      </div>
+    </div>
+    <div class="news-feed" id="newsFeed"></div>
+  </div>
+
+</div>
+
+<script>
+// ─── MOCK DATA ────────────────────────────────────────────────────────────────
+
+const tickerData = [
+  {sym:'AAPL', price:'192.45', chg:'+1.23%', up:true},
+  {sym:'MSFT', price:'415.80', chg:'+0.87%', up:true},
+  {sym:'NVDA', price:'873.20', chg:'+3.41%', up:true},
+  {sym:'GOOGL', price:'178.56', chg:'-0.42%', up:false},
+  {sym:'AMZN', price:'197.30', chg:'+1.15%', up:true},
+  {sym:'META', price:'511.74', chg:'+2.03%', up:true},
+  {sym:'TSLA', price:'234.50', chg:'-1.78%', up:false},
+  {sym:'JPM', price:'218.40', chg:'+0.64%', up:true},
+  {sym:'BRK.B', price:'443.20', chg:'+0.31%', up:true},
+  {sym:'V', price:'287.60', chg:'+0.92%', up:true},
+  {sym:'XOM', price:'108.75', chg:'-0.55%', up:false},
+  {sym:'UNH', price:'512.30', chg:'+1.44%', up:true},
+  {sym:'AVGO', price:'1642.80', chg:'+4.21%', up:true},
+  {sym:'LLY', price:'891.40', chg:'+2.17%', up:true},
+  {sym:'MA', price:'476.90', chg:'+0.78%', up:true},
+];
+
+const stockIdeas = [
+  {
+    rank: 1, ticker: 'NVDA', name: 'NVIDIA Corporation', sector: 'Technology', sectorColor: '#3b82f6',
+    price: '$873.20', chg: '+3.41%', chgUp: true, target: '$1,020', upside: '+16.8%',
+    score: 94, scoreColor: '#10b981', logoColor: '#22c55e', logoBg: 'rgba(34,197,94,0.15)', logoText: 'N',
+    mcap: '$2.15T', pe: '72.4x', vol: '48.2M', beta: '1.87',
+    signals: [
+      {icon:'📊', text:'RSI breakout above 65 — momentum confirms uptrend continuation after 3-week consolidation'},
+      {icon:'📰', text:'Strong AI chip demand signals from hyperscaler capex guidance; 3 major analyst upgrades this week'},
+      {icon:'💹', text:'Options flow shows unusually large call buying at $900 strike for next monthly expiry'},
+      {icon:'🔬', text:'Blackwell GPU shipment volumes tracking 40% above initial Q2 estimates per supply chain data'},
+    ],
+    news: [
+      {source:'Reuters', headline:'NVIDIA Blackwell GPU demand exceeds supply, Jensen Huang signals record quarter', time:'12m ago', sentiment:'positive'},
+      {source:'Bloomberg', headline:'Microsoft, Google commit record AI infrastructure spend — NVIDIA primary beneficiary', time:'1h ago', sentiment:'positive'},
+      {source:'CNBC', headline:'NVDA options activity spikes: $4.2B in call volume points to bullish institutional positioning', time:'2h ago', sentiment:'positive'},
+    ],
+    sparkData: [820, 835, 828, 845, 860, 852, 868, 873],
+    catalysts: [
+      {title: 'Blackwell GPU Demand Surge', desc: 'Supply chain checks confirm Blackwell shipments are 40% ahead of initial Q2 estimates. With hyperscalers still in early innings of AI infrastructure build-out, NVIDIA is the sole supplier that can meet this scale — making today\'s entry price compelling before next earnings.'},
+      {title: 'Analyst Upgrade Cycle Underway', desc: '3 major Wall Street desks upgraded NVDA this week with targets ranging $1,000–$1,100, citing upward EPS revisions. Institutional momentum typically drives 2–4 weeks of sustained buying pressure following this many simultaneous upgrades.'},
+      {title: 'Options Market Signaling Breakout', desc: 'Unusually large call buying at the $900 strike for next monthly expiry — over $4.2B in call volume today alone — suggests smart money is positioning for a near-term move above current all-time highs before earnings season.'}
+    ]
+  },
+  {
+    rank: 2, ticker: 'LLY', name: 'Eli Lilly and Company', sector: 'Healthcare', sectorColor: '#8b5cf6',
+    price: '$891.40', chg: '+2.17%', chgUp: true, target: '$1,050', upside: '+17.8%',
+    score: 91, scoreColor: '#10b981', logoColor: '#a78bfa', logoBg: 'rgba(167,139,250,0.15)', logoText: 'L',
+    mcap: '$847B', pe: '68.1x', vol: '2.8M', beta: '0.54',
+    signals: [
+      {icon:'💊', text:'Mounjaro & Zepbound prescriptions up 67% YoY — obesity drug market still in early innings'},
+      {icon:'📊', text:'MACD crossover on weekly chart, first golden cross in 14 months — technically very bullish'},
+      {icon:'📰', text:'Phase 3 Alzheimer trial data due in 2 weeks: positive outcome could add $80+ to fair value'},
+      {icon:'🏥', text:'Medicare coverage expansion for GLP-1 drugs would unlock 12M new eligible patients'},
+    ],
+    news: [
+      {source:'WSJ', headline:'Lilly\'s weight loss drugs capture 58% of U.S. obesity medication market in latest data', time:'34m ago', sentiment:'positive'},
+      {source:'FT', headline:'FDA fast-tracks Lilly Alzheimer drug review; decision expected August', time:'3h ago', sentiment:'positive'},
+      {source:'Reuters', headline:'Eli Lilly expands manufacturing capacity — $5.3B Indiana plant to triple Zepbound output', time:'5h ago', sentiment:'positive'},
+    ],
+    sparkData: [840, 855, 862, 858, 875, 880, 888, 891],
+    catalysts: [
+      {title: 'Phase 3 Alzheimer Data in 2 Weeks', desc: 'A positive readout from Lilly\'s donanemab Alzheimer trial — expected within 14 days — could add $80+ to fair value overnight. The FDA has already fast-tracked review, meaning approval could follow within months. Risk/reward strongly favors buyers ahead of the event.'},
+      {title: 'GLP-1 Market Still in Early Innings', desc: 'Mounjaro and Zepbound prescriptions grew 67% YoY yet obesity drug penetration remains under 5% of eligible U.S. patients. Proposed Medicare coverage expansion for GLP-1s would unlock 12M new patients, representing a multi-year revenue runway that the current valuation doesn\'t fully price in.'},
+      {title: 'Manufacturing Capacity Catching Up to Demand', desc: 'Lilly\'s $5.3B Indiana plant will triple Zepbound output by late 2025 — removing the supply constraint that has been the primary bottleneck to revenue growth. As supply meets demand, both revenue beats and margin expansion become increasingly likely each quarter.'}
+    ]
+  },
+  {
+    rank: 3, ticker: 'META', name: 'Meta Platforms, Inc.', sector: 'Technology', sectorColor: '#3b82f6',
+    price: '$511.74', chg: '+2.03%', chgUp: true, target: '$580', upside: '+13.4%',
+    score: 87, scoreColor: '#f59e0b', logoColor: '#60a5fa', logoBg: 'rgba(96,165,250,0.15)', logoText: 'M',
+    mcap: '$1.31T', pe: '28.7x', vol: '19.6M', beta: '1.22',
+    signals: [
+      {icon:'📊', text:'Relative strength vs. sector at 3-year high; held key 200-DMA support and bounced strongly'},
+      {icon:'🤖', text:'Llama 4 model launch driving 40% surge in developer API adoption; ad targeting efficiency up 23%'},
+      {icon:'💰', text:'$50B buyback program — at current pace 3.2% of float retired per year, highly shareholder-friendly'},
+      {icon:'📱', text:'WhatsApp Business monetization accelerating in LATAM and India — next $10B revenue stream'},
+    ],
+    news: [
+      {source:'TechCrunch', headline:'Meta\'s AI ad tools lift click-through rates 28% for SMB advertisers in Q2 pilot', time:'1h ago', sentiment:'positive'},
+      {source:'Bloomberg', headline:'Meta Reality Labs headset sales up 120% YoY on Quest 3S; enterprise adoption growing', time:'4h ago', sentiment:'positive'},
+      {source:'Reuters', headline:'EU regulators signal softened stance on Meta data-sharing — regulatory tail risk reduced', time:'6h ago', sentiment:'neutral'},
+    ],
+    sparkData: [490, 495, 488, 502, 506, 510, 508, 512],
+    catalysts: [
+      {title: 'AI Ad Tools Driving Revenue Acceleration', desc: 'Meta\'s Advantage+ AI ad suite lifted SMB click-through rates by 28% in Q2 pilots — advertisers getting better ROI are increasing budgets. With ad targeting efficiency up 23% YoY, Meta can grow revenue without needing more users, making each quarter a potential upside surprise.'},
+      {title: '$50B Buyback Creates Structural Price Floor', desc: 'At the current pace Meta is retiring 3.2% of its float annually. With shares trading at only 28x earnings for a business growing 20%+ topline, buybacks at this scale are highly accretive. Institutional funds tracking float-adjusted indices must buy more shares as the float shrinks.'},
+      {title: 'WhatsApp Business Monetization Just Beginning', desc: 'WhatsApp\'s business messaging platform is gaining rapid traction in LATAM and India — markets with 600M+ combined users. Analysts estimate this single product could generate $10B+ in annual revenue by 2026, yet it contributes near-zero to current earnings estimates, making it a free call option.'}
+    ]
+  },
+  {
+    rank: 4, ticker: 'AVGO', name: 'Broadcom Inc.', sector: 'Technology', sectorColor: '#3b82f6',
+    price: '$1,642.80', chg: '+4.21%', chgUp: true, target: '$1,900', upside: '+15.7%',
+    score: 85, scoreColor: '#f59e0b', logoColor: '#f97316', logoBg: 'rgba(249,115,22,0.15)', logoText: 'B',
+    mcap: '$770B', pe: '55.2x', vol: '8.1M', beta: '1.43',
+    signals: [
+      {icon:'📊', text:'Cup-and-handle breakout on weekly chart after 6-week base; volume 2.3x above 50-day average today'},
+      {icon:'🔗', text:'Custom AI chip (XPU) wins from Google, Meta, Apple driving $12B+ in incremental 2025 revenue'},
+      {icon:'💸', text:'VMware integration synergies ahead of schedule — software revenue now 55% of total, improving margins'},
+      {icon:'📡', text:'Networking infrastructure demand from AI data centers positions AVGO as critical picks-and-shovels play'},
+    ],
+    news: [
+      {source:'WSJ', headline:'Broadcom lands Apple custom AI processor contract, sources say — deal worth ~$4B annually', time:'2h ago', sentiment:'positive'},
+      {source:'CNBC', headline:'Broadcom Q2 earnings beat: EPS $10.96 vs $10.54 est.; AI revenue up 280% YoY', time:'Yesterday', sentiment:'positive'},
+      {source:'Bloomberg', headline:'Analysts raise AVGO price targets to $1,900–$2,200 range following earnings blowout', time:'Yesterday', sentiment:'positive'},
+    ],
+    sparkData: [1580, 1595, 1590, 1610, 1625, 1630, 1638, 1643],
+    catalysts: [
+      {title: 'Apple Custom AI Chip Contract', desc: 'Sources indicate Broadcom has landed Apple\'s custom AI processor contract worth ~$4B annually — a deal not yet reflected in analyst models. Apple\'s history of multiyear supplier commitments means this is likely a 3–5 year revenue stream, giving AVGO a highly visible earnings floor that justifies multiple expansion.'},
+      {title: 'Cup-and-Handle Breakout With Volume Confirmation', desc: 'AVGO is breaking out of a textbook 6-week cup-and-handle base today on volume 2.3x its 50-day average — one of the highest-conviction technical setups in technical analysis. Breakouts with this volume confirmation historically see 10–20% follow-through within 4–6 weeks.'},
+      {title: 'VMware Integration Ahead of Schedule', desc: 'Software now accounts for 55% of Broadcom\'s total revenue following faster-than-expected VMware cost synergies. Higher software mix means structurally better margins and more recurring revenue — the market typically re-rates these businesses at a premium multiple once the transition is proven, which is happening now.'}
+    ]
+  },
+  {
+    rank: 5, ticker: 'JPM', name: 'JPMorgan Chase & Co.', sector: 'Finance', sectorColor: '#10b981',
+    price: '$218.40', chg: '+0.64%', chgUp: true, target: '$250', upside: '+14.5%',
+    score: 82, scoreColor: '#f59e0b', logoColor: '#34d399', logoBg: 'rgba(52,211,153,0.15)', logoText: 'J',
+    mcap: '$630B', pe: '12.3x', vol: '11.4M', beta: '0.92',
+    signals: [
+      {icon:'📊', text:'Trading near all-time high with strong support at $210; fundamentally cheap at 12x earnings for a Tier 1 bank'},
+      {icon:'🏦', text:'Net interest income expected to remain elevated as Fed holds rates; loan loss provisions declining'},
+      {icon:'💳', text:'Investment banking revenue surging on M&A recovery — advisory fees +67% vs prior year quarter'},
+      {icon:'🛡️', text:'Low beta provides portfolio stability; 2.4% dividend yield adds cushion in uncertain markets'},
+    ],
+    news: [
+      {source:'FT', headline:'JPMorgan tops Wall Street M&A advisory league tables for 5th consecutive quarter', time:'3h ago', sentiment:'positive'},
+      {source:'Bloomberg', headline:'Jamie Dimon signals cautious optimism on U.S. economy; credit quality remains strong', time:'5h ago', sentiment:'neutral'},
+      {source:'Reuters', headline:'Fed stress test results: JPMorgan passes with highest capital buffer among big banks', time:'Yesterday', sentiment:'positive'},
+    ],
+    sparkData: [210, 213, 212, 215, 217, 216, 218, 218],
+    catalysts: [
+      {title: 'M&A Revival Supercharging Investment Banking', desc: 'JPMorgan topped Wall Street M&A advisory league tables for the 5th consecutive quarter, with advisory fees up 67% YoY. The deal-making cycle is still in early recovery — a full rebound to 2021 levels would add $3–4 to EPS, yet current estimates price in only partial recovery, making upside revisions highly likely.'},
+      {title: 'Attractive Valuation vs. Earnings Power', desc: 'At just 12x earnings, JPM trades at a significant discount to the S&P 500 despite generating ROE above 17% — among the best in global banking. With net interest income remaining elevated while loan loss provisions decline, each quarterly print is likely to beat conservative street estimates.'},
+      {title: 'Fed Stress Test: Strongest Capital Buffer on Wall Street', desc: 'JPMorgan passed the Fed\'s latest stress test with the highest capital buffer among major banks, giving management flexibility to increase the dividend and accelerate buybacks. A dividend hike announcement — likely this quarter — would trigger fresh institutional buying from income-focused funds.'}
+    ]
+  }
+];
+
+const newsItems = [
+  {source:'Bloomberg', time:'5m ago', headline:'Fed Chair signals rate cut may come in September as inflation cools', tags:['Macro','Fed','Rates'], impact:'high', impactLabel:'High Impact'},
+  {source:'Reuters', time:'18m ago', headline:'NVIDIA Blackwell GPU shipments tracking 40% above estimates per supply chain data', tags:['NVDA','AI','Semis'], impact:'high', impactLabel:'High Impact'},
+  {source:'WSJ', time:'32m ago', headline:'Apple eyes Broadcom custom AI chip to replace Qualcomm in iPhone 17 Pro', tags:['AAPL','AVGO'], impact:'med', impactLabel:'Med Impact'},
+  {source:'CNBC', time:'45m ago', headline:'Eli Lilly Alzheimer drug fast-tracked; Phase 3 data expected in 2 weeks', tags:['LLY','Healthcare'], impact:'high', impactLabel:'High Impact'},
+  {source:'FT', time:'1h ago', headline:'Meta AI advertising tools lift SMB performance by 28% in Q2 pilot', tags:['META','Ad-Tech'], impact:'med', impactLabel:'Med Impact'},
+  {source:'MarketWatch', time:'2h ago', headline:'U.S. jobs report beats expectations — economy added 245K jobs in May', tags:['Macro','Jobs'], impact:'med', impactLabel:'Med Impact'},
+  {source:'TechCrunch', time:'3h ago', headline:'OpenAI announces enterprise plans priced at $30/user/month — MSFT benefits', tags:['MSFT','AI'], impact:'low', impactLabel:'Low Impact'},
+  {source:'Reuters', time:'4h ago', headline:'JPMorgan tops M&A advisory for 5th straight quarter as deal-making rebounds', tags:['JPM','Finance'], impact:'low', impactLabel:'Low Impact'},
+  {source:'Bloomberg', time:'5h ago', headline:'Oil prices drop 2% on OPEC+ supply increase speculation', tags:['Oil','Energy','XOM'], impact:'med', impactLabel:'Med Impact'},
+  {source:'CNBC', time:'6h ago', headline:'Amazon AWS revenue grew 37% in latest quarter — cloud still accelerating', tags:['AMZN','Cloud'], impact:'med', impactLabel:'Low Impact'},
+];
+
+// ─── TICKER ────────────────────────────────────────────────────────────────────
+
+function buildTicker() {
+  const inner = document.getElementById('tickerInner');
+  const doubled = [...tickerData, ...tickerData];
+  inner.innerHTML = doubled.map(t => `
+    <span class="ticker-item">
+      <span class="sym">${t.sym}</span>
+      <span class="price">$${t.price}</span>
+      <span class="chg ${t.up?'up':'down'}">${t.chg}</span>
+    </span><span class="ticker-item" style="color:var(--border)">|</span>
+  `).join('');
+}
+
+// ─── NEWS FEED ─────────────────────────────────────────────────────────────────
+
+function buildNewsFeed(items) {
+  const feed = document.getElementById('newsFeed');
+  feed.innerHTML = items.map(n => `
+    <div class="feed-item">
+      <div class="feed-header">
+        <span class="feed-source">${n.source}</span>
+        <span class="feed-time">${n.time}</span>
+      </div>
+      <div class="feed-headline">${n.headline}</div>
+      <div class="feed-tags">
+        ${n.tags.map(t=>`<span class="feed-tag">${t}</span>`).join('')}
+        <span class="feed-impact impact-${n.impact}">${n.impactLabel}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function switchTab(el, tab) {
+  document.querySelectorAll('.news-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  const filters = {
+    all: newsItems,
+    breaking: newsItems.filter(n => n.impact === 'high'),
+    earnings: newsItems.filter(n => n.tags.some(t => ['NVDA','LLY','META','AVGO','JPM','AAPL','MSFT','AMZN'].includes(t))),
+    macro: newsItems.filter(n => n.tags.includes('Macro') || n.tags.includes('Fed') || n.tags.includes('Oil'))
+  };
+  buildNewsFeed(filters[tab] || newsItems);
+}
+
+// ─── FILTERS ──────────────────────────────────────────────────────────────────
+
+function toggleChip(el, group) {
+  const parent = el.parentElement;
+  parent.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+}
+
+let riskLevel = 3;
+function setRisk(level) {
+  riskLevel = level;
+  const segs = document.querySelectorAll('.risk-seg');
+  segs.forEach((s, i) => {
+    s.classList.remove('active-low','active-med','active-high');
+    if (i < level) {
+      if (level <= 2) s.classList.add('active-low');
+      else if (level <= 3) s.classList.add('active-med');
+      else s.classList.add('active-high');
+    }
+  });
+}
+setRisk(3);
+
+// ─── SPARKLINE ────────────────────────────────────────────────────────────────
+
+function renderSparkline(data, color) {
+  const min = Math.min(...data), max = Math.max(...data);
+  const w = 280, h = 40;
+  const pts = data.map((v,i) => {
+    const x = (i/(data.length-1))*w;
+    const y = h - ((v-min)/(max-min||1))*h;
+    return `${x},${y}`;
+  }).join(' ');
+  return `<svg class="sparkline" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+    <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+}
+
+// ─── AI SCORE RING ────────────────────────────────────────────────────────────
+
+function scoreRing(score, color) {
+  const r = 20, circ = 2*Math.PI*r;
+  const dash = (score/100)*circ;
+  return `
+    <div class="ai-score-block">
+      <div class="ai-score-label">AI Score</div>
+      <div class="ai-score-ring">
+        <svg viewBox="0 0 48 48" width="52" height="52">
+          <circle class="bg-ring" cx="24" cy="24" r="${r}" transform="rotate(-90 24 24)"/>
+          <circle class="score-ring" cx="24" cy="24" r="${r}" stroke="${color}"
+            stroke-dasharray="${circ}" stroke-dashoffset="${circ - dash}" transform="rotate(-90 24 24)"/>
+        </svg>
+        <div class="score-num" style="color:${color}">${score}</div>
+      </div>
+    </div>`;
+}
+
+// ─── RENDER STOCKS ────────────────────────────────────────────────────────────
+
+function renderStocks(stocks) {
+  return stocks.map(s => `
+    <div class="stock-card rank-${s.rank}" id="card-${s.ticker}" onclick="toggleCard('${s.ticker}')">
+      <div class="card-top">
+        <div class="rank-badge">#${s.rank}</div>
+        <div class="stock-logo" style="background:${s.logoBg};color:${s.logoColor}">${s.logoText}</div>
+        <div class="card-info">
+          <div class="card-ticker">${s.ticker}</div>
+          <div class="card-name">${s.name}</div>
+          <span class="card-sector" style="background:${s.sectorColor}22;color:${s.sectorColor}">${s.sector}</span>
+        </div>
+        <div class="card-price-block">
+          <div class="card-price" style="color:${s.chgUp?'var(--green)':'var(--red)'}">${s.price}</div>
+          <div class="card-chg ${s.chgUp?'up':'down'}">${s.chg}</div>
+          <div class="card-target">Target: <span>${s.target}</span> (${s.upside})</div>
+        </div>
+        ${scoreRing(s.score, s.scoreColor)}
+      </div>
+
+      <div class="card-expanded">
+        <div class="card-divider"></div>
+        <div class="card-metrics">
+          <div class="metric-box"><div class="metric-label">Market Cap</div><div class="metric-val">${s.mcap}</div></div>
+          <div class="metric-box"><div class="metric-label">P/E Ratio</div><div class="metric-val">${s.pe}</div></div>
+          <div class="metric-box"><div class="metric-label">Volume</div><div class="metric-val">${s.vol}</div></div>
+          <div class="metric-box"><div class="metric-label">Beta</div><div class="metric-val">${s.beta}</div></div>
+        </div>
+
+        <div class="sparkline-wrap">
+          ${renderSparkline(s.sparkData, s.scoreColor)}
+        </div>
+
+        <div class="card-divider"></div>
+        <div class="catalysts">
+          <div class="signal-title">⚡ Why Buy Today — 3 Key Catalysts</div>
+          ${s.catalysts.map((c,i)=>`
+            <div class="catalyst-item">
+              <div class="catalyst-num">${i+1}</div>
+              <div class="catalyst-body">
+                <div class="catalyst-title">${c.title}</div>
+                <div class="catalyst-desc">${c.desc}</div>
+              </div>
+            </div>`).join('')}
+        </div>
+
+        <div class="card-divider"></div>
+        <div class="ai-signals">
+          <div class="signal-title">🤖 AI Signal Breakdown</div>
+          ${s.signals.map(sig=>`<div class="signal-item"><span class="signal-icon">${sig.icon}</span>${sig.text}</div>`).join('')}
+        </div>
+
+        <div class="news-snippets">
+          <div class="signal-title">📰 Related News</div>
+          ${s.news.map(n=>`
+            <div class="news-item">
+              <div class="news-source">${n.source}</div>
+              <div>
+                <div class="news-headline">${n.headline}</div>
+                <div style="display:flex;gap:8px;margin-top:4px">
+                  <div class="news-time">${n.time}</div>
+                  <div class="news-sentiment sent-${n.sentiment}">${n.sentiment}</div>
+                </div>
+              </div>
+            </div>`).join('')}
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function toggleCard(ticker) {
+  const card = document.getElementById('card-'+ticker);
+  card.classList.toggle('open');
+}
+
+// ─── ANALYSIS RUNNER ──────────────────────────────────────────────────────────
+
+function runAnalysis() {
+  const overlay = document.getElementById('loadingOverlay');
+  overlay.classList.add('active');
+  const steps = ['step1','step2','step3','step4','step5','step6'];
+  let i = 0;
+  const stepInterval = setInterval(() => {
+    if (i > 0) document.getElementById(steps[i-1]).classList.add('done');
+    if (i < steps.length) {
+      document.getElementById(steps[i]).classList.add('show');
+      i++;
+    } else {
+      clearInterval(stepInterval);
+      setTimeout(() => {
+        overlay.classList.remove('active');
+        steps.forEach(s => { document.getElementById(s).classList.remove('show','done'); });
+        showResults();
+      }, 700);
+    }
+  }, 550);
+}
+
+function showResults() {
+  const sector = document.querySelector('#sectorChips .chip.active')?.textContent || 'All';
+  const horizon = document.querySelector('#horizonChips .chip.active')?.textContent || '1–4 weeks';
+  const returnVal = document.getElementById('returnLabel').textContent;
+
+  document.getElementById('resultsSub').textContent =
+    `${stockIdeas.length} ideas · Sector: ${sector} · Horizon: ${horizon} · Min return: ${returnVal} · Updated just now`;
+
+  const now = new Date();
+  document.getElementById('refreshTime').innerHTML = `
+    <div class="refresh-dot"></div> Last updated ${now.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}
+  `;
+
+  const aiSummary = `
+    <div class="ai-summary">
+      <div class="ai-icon">🤖</div>
+      <div>
+        <div class="ai-summary-title">AI Market Overview</div>
+        <div class="ai-summary-text">
+          Based on analysis of <strong>2,400+ news articles</strong>, live price feeds, and technical indicators,
+          today's AI signals are <strong>moderately bullish</strong> with highest conviction in
+          <strong>AI/Semiconductor</strong> and <strong>Healthcare/GLP-1</strong> themes.
+          NVDA and AVGO show the strongest momentum + news confluence. LLY presents a near-term catalyst with upcoming trial data.
+          Risk: Fed uncertainty and elevated valuations in tech warrant position sizing discipline.
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('resultsContainer').innerHTML = aiSummary + renderStocks(stockIdeas);
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+
+buildTicker();
+buildNewsFeed(newsItems);
+
+// Simulate live price updates
+setInterval(() => {
+  const items = document.querySelectorAll('.ticker-item .price');
+  if (items.length > 0) {
+    const idx = Math.floor(Math.random() * (items.length / 2));
+    const el = items[idx];
+    if (el) {
+      el.style.transition = 'color 0.3s';
+      el.style.color = Math.random() > 0.5 ? 'var(--green)' : 'var(--red)';
+      setTimeout(() => { el.style.color = 'var(--text)'; }, 1200);
+    }
+  }
+}, 2000);
+
+</script>
+</body>
+</html>

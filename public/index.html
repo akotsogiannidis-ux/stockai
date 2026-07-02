@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>StockAI — Daily Intelligence Platform</title>
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --surface: #111827;
+    --surface2: #1a2235;
+    --border: #1f2d40;
+    --accent: #7c3aed;
+    --accent2: #a855f7;
+    --green: #10b981;
+    --red: #ef4444;
+    --amber: #f59e0b;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --gold: #fbbf24;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; overflow-x: hidden; }
+
+  .ticker-wrap { background: var(--surface); border-bottom: 1px solid var(--border); padding: 8px 0; overflow: hidden; }
+  .ticker-inner { display: flex; gap: 0; white-space: nowrap; animation: tickerScroll 40s linear infinite; }
+  .ticker-item { display: inline-flex; align-items: center; gap: 8px; padding: 0 28px; font-size: 13px; font-weight: 600; }
+  .ticker-item .sym { color: var(--accent2); }
+  .ticker-item .price { color: var(--text); }
+  .ticker-item .chg.up { color: var(--green); }
+  .ticker-item .chg.down { color: var(--red); }
+  @keyframes tickerScroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+  header { padding: 20px 32px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon { width: 36px; height: 36px; background: linear-gradient(135deg, var(--accent), var(--accent2)); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .logo-text { font-size: 20px; font-weight: 700; background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .logo-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .header-right { display: flex; align-items: center; gap: 16px; }
+  .live-badge { display: flex; align-items: center; gap: 6px; background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.3); border-radius: 20px; padding: 4px 12px; font-size: 12px; color: var(--green); font-weight: 600; }
+  .live-dot { width: 6px; height: 6px; background: var(--green); border-radius: 50%; animation: pulse 1.5s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(1.3)} }
+  .data-sources { font-size: 11px; color: var(--muted); }
+  .data-sources span { color: var(--accent2); }
+
+  .main { display: grid; grid-template-columns: 300px 1fr 320px; gap: 0; height: calc(100vh - 110px); }
+
+  .filters-panel { border-right: 1px solid var(--border); padding: 24px 20px; overflow-y: auto; background: var(--surface); }
+  .panel-title { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; color: var(--muted); text-transform: uppercase; margin-bottom: 20px; }
+  .filter-group { margin-bottom: 24px; }
+  .filter-label { font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 10px; display: block; }
+  .filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 5px 12px; border-radius: 20px; border: 1px solid var(--border); font-size: 12px; cursor: pointer; transition: all 0.2s; color: var(--muted); background: transparent; }
+  .chip:hover { border-color: var(--accent); color: var(--text); }
+  .chip.active { background: var(--accent); border-color: var(--accent); color: white; font-weight: 600; }
+  .slider-container { margin-top: 8px; }
+  .slider { width: 100%; -webkit-appearance: none; height: 4px; border-radius: 4px; background: var(--border); outline: none; }
+  .slider::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); cursor: pointer; }
+  .slider-labels { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; color: var(--muted); }
+  .slider-val { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+  .risk-bar { display: flex; gap: 4px; margin-top: 8px; }
+  .risk-seg { flex: 1; height: 6px; border-radius: 3px; background: var(--border); cursor: pointer; transition: all 0.2s; }
+  .risk-seg.active-low { background: var(--green); }
+  .risk-seg.active-med { background: var(--amber); }
+  .risk-seg.active-high { background: var(--red); }
+  .risk-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); margin-top: 4px; }
+  .analyze-btn { width: 100%; padding: 14px; background: linear-gradient(135deg, var(--accent), var(--accent2)); border: none; border-radius: 12px; color: white; font-size: 14px; font-weight: 700; cursor: pointer; transition: all 0.2s; margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .analyze-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(124,58,237,0.4); }
+  .analyze-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+  .ai-power { font-size: 10px; color: var(--muted); text-align: center; margin-top: 10px; }
+  .ai-power span { color: var(--accent2); }
+
+  .center-panel { padding: 24px; overflow-y: auto; }
+  .results-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .results-title { font-size: 18px; font-weight: 700; }
+  .results-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .refresh-time { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .refresh-dot { width: 6px; height: 6px; background: var(--green); border-radius: 50%; }
+
+  .ai-summary { background: linear-gradient(135deg, rgba(124,58,237,0.1), rgba(168,85,247,0.1)); border: 1px solid rgba(124,58,237,0.25); border-radius: 14px; padding: 18px 20px; margin-bottom: 24px; display: flex; gap: 16px; align-items: flex-start; }
+  .ai-icon { font-size: 28px; flex-shrink: 0; }
+  .ai-summary-text { font-size: 13px; line-height: 1.6; color: var(--text); }
+  .ai-summary-text strong { color: var(--accent2); }
+  .ai-summary-title { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--accent2); margin-bottom: 6px; }
+
+  .stock-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 14px; cursor: pointer; transition: all 0.25s; position: relative; overflow: hidden; }
+  .stock-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: 4px 0 0 4px; }
+  .stock-card.rank-1::before { background: var(--gold); }
+  .stock-card.rank-2::before { background: #94a3b8; }
+  .stock-card.rank-3::before { background: #a97c50; }
+  .stock-card.rank-4::before, .stock-card.rank-5::before { background: var(--accent); }
+  .stock-card:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 8px 32px rgba(0,0,0,0.3); }
+  .card-expanded { display: none; }
+  .stock-card.open .card-expanded { display: block; }
+  .card-top { display: flex; align-items: center; gap: 16px; }
+  .rank-badge { width: 32px; height: 32px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; flex-shrink: 0; }
+  .rank-1 .rank-badge { background: rgba(251,191,36,0.15); color: var(--gold); }
+  .rank-2 .rank-badge { background: rgba(148,163,184,0.15); color: #94a3b8; }
+  .rank-3 .rank-badge { background: rgba(169,124,80,0.15); color: #a97c50; }
+  .rank-4 .rank-badge, .rank-5 .rank-badge { background: rgba(124,58,237,0.15); color: var(--accent); }
+  .stock-logo { width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 800; flex-shrink: 0; }
+  .card-info { flex: 1; }
+  .card-ticker { font-size: 16px; font-weight: 800; letter-spacing: 0.5px; }
+  .card-name { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .card-sector { font-size: 10px; padding: 2px 8px; border-radius: 10px; margin-top: 4px; display: inline-block; }
+  .card-price-block { text-align: right; }
+  .card-price { font-size: 20px; font-weight: 800; }
+  .card-chg { font-size: 13px; font-weight: 600; margin-top: 2px; }
+  .card-chg.up { color: var(--green); }
+  .card-chg.down { color: var(--red); }
+  .card-target { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .card-target span { color: var(--green); font-weight: 600; }
+  .ai-score-block { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 70px; }
+  .ai-score-label { font-size: 10px; color: var(--muted); font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+  .ai-score-ring { position: relative; width: 52px; height: 52px; }
+  .ai-score-ring svg { transform: rotate(-90deg); }
+  .ai-score-ring circle { fill: none; stroke-width: 4; }
+  .ai-score-ring .bg-ring { stroke: var(--border); }
+  .ai-score-ring .score-ring { stroke-dasharray: 126; stroke-linecap: round; }
+  .score-num { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font-size: 14px; font-weight: 800; }
+
+  .card-divider { height: 1px; background: var(--border); margin: 16px 0; }
+  .card-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+  .metric-box { background: var(--surface2); border-radius: 10px; padding: 10px 12px; }
+  .metric-label { font-size: 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+  .metric-val { font-size: 15px; font-weight: 700; margin-top: 3px; }
+  .signal-title { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+  .signal-item { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; font-size: 12px; line-height: 1.5; color: var(--text); }
+  .signal-icon { font-size: 14px; flex-shrink: 0; margin-top: 1px; }
+
+  .catalysts { margin-bottom: 14px; }
+  .catalyst-item { display: flex; gap: 12px; padding: 12px 14px; background: linear-gradient(135deg, rgba(124,58,237,0.08), rgba(168,85,247,0.08)); border: 1px solid rgba(124,58,237,0.2); border-radius: 12px; margin-bottom: 8px; }
+  .catalyst-num { width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2)); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; color: white; flex-shrink: 0; margin-top: 1px; }
+  .catalyst-body { flex: 1; }
+  .catalyst-title { font-size: 12px; font-weight: 700; color: var(--accent2); margin-bottom: 3px; }
+  .catalyst-desc { font-size: 12px; color: var(--text); line-height: 1.5; }
+
+  .news-panel { border-left: 1px solid var(--border); background: var(--surface); overflow-y: auto; }
+  .news-panel-header { padding: 20px 20px 12px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface); z-index: 10; }
+  .news-panel-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .news-panel-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .news-filter-tabs { display: flex; gap: 6px; margin-top: 12px; }
+  .news-tab { padding: 5px 12px; border-radius: 16px; font-size: 11px; font-weight: 600; cursor: pointer; border: 1px solid var(--border); color: var(--muted); transition: all 0.2s; }
+  .news-tab.active { background: var(--accent); border-color: var(--accent); color: white; }
+  .news-feed { padding: 12px 20px; }
+  .feed-item { padding: 14px 0; border-bottom: 1px solid var(--border); }
+  .feed-item:last-child { border-bottom: none; }
+  .feed-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px; }
+  .feed-source { font-size: 10px; font-weight: 700; color: var(--accent2); }
+  .feed-time { font-size: 10px; color: var(--muted); }
+  .feed-headline { font-size: 12px; font-weight: 600; color: var(--text); line-height: 1.4; margin-bottom: 5px; }
+  .feed-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+  .feed-tag { font-size: 10px; padding: 2px 7px; border-radius: 8px; background: var(--surface2); color: var(--muted); border: 1px solid var(--border); }
+
+  .loading-overlay { display: none; position: fixed; inset: 0; background: rgba(10,14,26,0.85); backdrop-filter: blur(6px); z-index: 100; align-items: center; justify-content: center; flex-direction: column; gap: 24px; }
+  .loading-overlay.active { display: flex; }
+  .loader-ring { width: 80px; height: 80px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loader-text { font-size: 16px; font-weight: 600; color: var(--text); }
+  .loader-steps { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .loader-step { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; opacity: 0; transform: translateY(6px); transition: all 0.4s; }
+  .loader-step.show { opacity: 1; transform: translateY(0); }
+  .loader-step .step-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent2); flex-shrink: 0; }
+  .loader-step.done .step-dot { background: var(--green); }
+
+  .empty-state { text-align: center; padding: 60px 20px; color: var(--muted); }
+  .empty-icon { font-size: 56px; margin-bottom: 16px; opacity: 0.5; }
+  .empty-title { font-size: 16px; font-weight: 600; color: var(--text); margin-bottom: 8px; }
+  .empty-sub { font-size: 13px; line-height: 1.6; }
+
+  .market-bar { background: var(--surface2); border-bottom: 1px solid var(--border); padding: 8px 24px; display: flex; gap: 32px; align-items: center; }
+  .market-index { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+  .index-name { color: var(--muted); font-weight: 600; }
+  .index-val { font-weight: 700; }
+  .index-chg { font-weight: 600; }
+  .index-chg.up { color: var(--green); }
+  .index-chg.down { color: var(--red); }
+  .bar-divider { height: 20px; width: 1px; background: var(--border); }
+  .market-sentiment { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; }
+  .sentiment-label { color: var(--muted); }
+  .sentiment-meter { display: flex; gap: 2px; }
+  .s-seg { width: 20px; height: 8px; border-radius: 2px; background: var(--border); }
+  .s-seg.bull { background: var(--green); }
+  .s-seg.bear { background: var(--red); }
+  .sentiment-val { font-weight: 700; }
+
+  .error-banner { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 12px; color: var(--red); }
+
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .sparkline-wrap { margin-top: 10px; }
+  .sparkline { width: 100%; height: 40px; }
+</style>
+</head>
+<body>
+
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loader-ring"></div>
+  <div>
+    <div class="loader-text">🤖 AI Analysis Running...</div>
+    <div class="loader-steps" id="loaderSteps">
+      <div class="loader-step" id="step1"><div class="step-dot"></div>Fetching live prices from Yahoo Finance</div>
+      <div class="loader-step" id="step2"><div class="step-dot"></div>Loading latest market news</div>
+      <div class="loader-step" id="step3"><div class="step-dot"></div>Running Claude AI analysis on live data</div>
+      <div class="loader-step" id="step4"><div class="step-dot"></div>Scoring stocks and ranking opportunities</div>
+      <div class="loader-step" id="step5"><div class="step-dot"></div>Generating catalysts and signal breakdown</div>
+      <div class="loader-step" id="step6"><div class="step-dot"></div>Finalising recommendations...</div>
+    </div>
+  </div>
+</div>
+
+<div class="ticker-wrap"><div class="ticker-inner" id="tickerInner"><span style="color:var(--muted);padding:0 20px">Loading live prices...</span></div></div>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">📈</div>
+    <div>
+      <div class="logo-text">StockAI</div>
+      <div class="logo-sub">Daily Intelligence Platform</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="data-sources">Data: <span>Yahoo Finance</span> · <span>NewsAPI</span> · <span>Claude AI</span></div>
+    <div class="live-badge"><div class="live-dot"></div>LIVE DATA</div>
+    <div id="fetchTime" style="font-size:11px;color:var(--muted)"></div>
+  </div>
+</header>
+
+<div class="market-bar" id="marketBar">
+  <div class="market-index"><span class="index-name">S&P 500</span><span class="index-val" id="sp500">--</span><span class="index-chg" id="sp500chg">--</span></div>
+  <div class="bar-divider"></div>
+  <div class="market-index"><span class="index-name">NASDAQ</span><span class="index-val" id="nasdaq">--</span><span class="index-chg" id="nasdaqchg">--</span></div>
+  <div class="bar-divider"></div>
+  <div class="market-index"><span class="index-name">DOW</span><span class="index-val" id="dow">--</span><span class="index-chg" id="dowchg">--</span></div>
+  <div class="bar-divider"></div>
+  <div class="market-index"><span class="index-name">VIX</span><span class="index-val" id="vix">--</span><span class="index-chg" id="vixchg">--</span></div>
+  <div class="market-sentiment">
+    <span class="sentiment-label">Market Sentiment</span>
+    <div class="sentiment-meter" id="sentimentMeter"></div>
+    <span class="sentiment-val" id="sentimentVal">Loading...</span>
+  </div>
+</div>
+
+<div class="main">
+  <div class="filters-panel">
+    <div class="panel-title">Investment Filters</div>
+    <div class="filter-group">
+      <span class="filter-label">Sector</span>
+      <div class="filter-chips" id="sectorChips">
+        <div class="chip active" onclick="toggleChip(this)">All</div>
+        <div class="chip" onclick="toggleChip(this)">Technology</div>
+        <div class="chip" onclick="toggleChip(this)">Healthcare</div>
+        <div class="chip" onclick="toggleChip(this)">Finance</div>
+        <div class="chip" onclick="toggleChip(this)">Energy</div>
+        <div class="chip" onclick="toggleChip(this)">Consumer</div>
+        <div class="chip" onclick="toggleChip(this)">Industrials</div>
+      </div>
+    </div>
+    <div class="filter-group">
+      <span class="filter-label">Market Cap</span>
+      <div class="filter-chips" id="capChips">
+        <div class="chip active" onclick="toggleChip(this)">All</div>
+        <div class="chip" onclick="toggleChip(this)">Mega (&gt;$200B)</div>
+        <div class="chip" onclick="toggleChip(this)">Large ($10–200B)</div>
+        <div class="chip" onclick="toggleChip(this)">Mid ($2–10B)</div>
+        <div class="chip" onclick="toggleChip(this)">Small (&lt;$2B)</div>
+      </div>
+    </div>
+    <div class="filter-group">
+      <span class="filter-label">Investment Horizon</span>
+      <div class="filter-chips" id="horizonChips">
+        <div class="chip" onclick="toggleChip(this)">Today</div>
+        <div class="chip active" onclick="toggleChip(this)">1–4 weeks</div>
+        <div class="chip" onclick="toggleChip(this)">1–3 months</div>
+        <div class="chip" onclick="toggleChip(this)">3–12 months</div>
+        <div class="chip" onclick="toggleChip(this)">Long-term</div>
+      </div>
+    </div>
+    <div class="filter-group">
+      <span class="filter-label">Min Expected Return</span>
+      <div class="slider-container">
+        <div class="slider-val" id="returnLabel">+5%</div>
+        <input type="range" class="slider" min="1" max="50" value="5" oninput="document.getElementById('returnLabel').textContent='+'+this.value+'%'"/>
+        <div class="slider-labels"><span>+1%</span><span>+50%</span></div>
+      </div>
+    </div>
+    <div class="filter-group">
+      <span class="filter-label">Risk Tolerance</span>
+      <div class="risk-bar" id="riskBar">
+        <div class="risk-seg" onclick="setRisk(1)"></div>
+        <div class="risk-seg" onclick="setRisk(2)"></div>
+        <div class="risk-seg" onclick="setRisk(3)"></div>
+        <div class="risk-seg" onclick="setRisk(4)"></div>
+        <div class="risk-seg" onclick="setRisk(5)"></div>
+      </div>
+      <div class="risk-labels"><span>Low</span><span>Medium</span><span>High</span></div>
+    </div>
+    <div class="filter-group">
+      <span class="filter-label">AI Signal Strength</span>
+      <div class="filter-chips" id="signalChips">
+        <div class="chip active" onclick="toggleChip(this)">Any</div>
+        <div class="chip" onclick="toggleChip(this)">Strong (80+)</div>
+        <div class="chip" onclick="toggleChip(this)">Very Strong (90+)</div>
+      </div>
+    </div>
+    <button class="analyze-btn" id="analyzeBtn" onclick="runAnalysis()">
+      <span>🤖</span> Analyze &amp; Generate Ideas
+    </button>
+    <div class="ai-power">Powered by <span>Yahoo Finance + Claude AI</span></div>
+  </div>
+
+  <div class="center-panel">
+    <div class="results-header">
+      <div>
+        <div class="results-title">Top Stock Ideas</div>
+        <div class="results-sub" id="resultsSub">Apply filters and click Analyze to generate AI-powered recommendations</div>
+      </div>
+      <div class="refresh-time" id="refreshTime"></div>
+    </div>
+    <div id="resultsContainer">
+      <div class="empty-state">
+        <div class="empty-icon">🔍</div>
+        <div class="empty-title">No analysis yet</div>
+        <div class="empty-sub">Set your filters and click<br/><strong style="color:var(--accent2)">Analyze &amp; Generate Ideas</strong><br/>to get today's top AI stock recommendations powered by live data.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="news-panel">
+    <div class="news-panel-header">
+      <div class="news-panel-title">📰 Market Intelligence</div>
+      <div class="news-panel-sub">Live news · AI-ready</div>
+      <div class="news-filter-tabs">
+        <div class="news-tab active" onclick="switchTab(this,'all')">All</div>
+        <div class="news-tab" onclick="switchTab(this,'breaking')">Breaking</div>
+        <div class="news-tab" onclick="switchTab(this,'earnings')">Earnings</div>
+      </div>
+    </div>
+    <div class="news-feed" id="newsFeed"><div style="padding:20px;color:var(--muted);font-size:12px">Loading news...</div></div>
+  </div>
+</div>
+
+<script>
+// ── State ────────────────────────────────────────────────────────────────────
+let liveQuotes = [];
+let liveNews   = [];
+let riskLevel  = 3;
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+function fmt(price) {
+  if (price >= 1000) return '$' + price.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+  return '$' + parseFloat(price).toFixed(2);
+}
+function fmtPct(pct) {
+  return (pct >= 0 ? '▲ +' : '▼ ') + Math.abs(pct).toFixed(2) + '%';
+}
+
+// ── Ticker ───────────────────────────────────────────────────────────────────
+function buildTicker(quotes) {
+  const inner = document.getElementById('tickerInner');
+  const doubled = [...quotes, ...quotes];
+  inner.innerHTML = doubled.map(q => `
+    <span class="ticker-item">
+      <span class="sym">${q.symbol.replace('-','.')}</span>
+      <span class="price" style="color:${q.up?'var(--green)':'var(--red)'}">${fmt(q.price)}</span>
+      <span class="chg ${q.up?'up':'down'}">${q.changePct >= 0 ? '+' : ''}${parseFloat(q.changePct).toFixed(2)}%</span>
+    </span><span class="ticker-item" style="color:var(--border)">|</span>
+  `).join('');
+  // Show fetch timestamp
+  if (quotes.length > 0 && quotes[0].fetchedAt) {
+    document.getElementById('fetchTime').textContent = 'Prices as of ' + quotes[0].fetchedAt;
+  }
+}
+
+// ── Market Indices ───────────────────────────────────────────────────────────
+function updateIndices(indices) {
+  const map = {'^GSPC':['sp500','sp500chg'], '^IXIC':['nasdaq','nasdaqchg'], '^DJI':['dow','dowchg'], '^VIX':['vix','vixchg']};
+  indices.forEach(idx => {
+    const ids = map[idx.symbol];
+    if (!ids) return;
+    document.getElementById(ids[0]).textContent = idx.price.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+    const chgEl = document.getElementById(ids[1]);
+    chgEl.textContent = fmtPct(idx.changePct);
+    chgEl.className = 'index-chg ' + (idx.up ? 'up' : 'down');
+  });
+  // Sentiment based on how many indices are up
+  const upCount = indices.filter(i => i.symbol !== '^VIX' && i.up).length;
+  const total = indices.filter(i => i.symbol !== '^VIX').length;
+  const bullPct = Math.round((upCount / total) * 100);
+  const meter = document.getElementById('sentimentMeter');
+  meter.innerHTML = Array.from({length:10}, (_,i) =>
+    `<div class="s-seg ${i < Math.round(bullPct/10) ? 'bull' : 'bear'}"></div>`
+  ).join('');
+  const sentVal = document.getElementById('sentimentVal');
+  sentVal.textContent = bullPct >= 60 ? `Bullish (${bullPct}%)` : bullPct >= 40 ? `Neutral (${bullPct}%)` : `Bearish (${bullPct}%)`;
+  sentVal.style.color = bullPct >= 60 ? 'var(--green)' : bullPct >= 40 ? 'var(--amber)' : 'var(--red)';
+}
+
+// ── News Feed ────────────────────────────────────────────────────────────────
+function buildNewsFeed(articles) {
+  const feed = document.getElementById('newsFeed');
+  if (!articles || articles.length === 0) {
+    feed.innerHTML = '<div style="padding:20px;color:var(--muted);font-size:12px">Add a NewsAPI key in .env to see live news.</div>';
+    return;
+  }
+  feed.innerHTML = articles.map(a => `
+    <div class="feed-item">
+      <div class="feed-header">
+        <span class="feed-source">${a.source}</span>
+        <span class="feed-time">${a.time}</span>
+      </div>
+      <div class="feed-headline">${a.headline}</div>
+    </div>
+  `).join('');
+}
+
+function switchTab(el, tab) {
+  document.querySelectorAll('.news-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  if (tab === 'all') buildNewsFeed(liveNews);
+  else if (tab === 'breaking') buildNewsFeed(liveNews.slice(0, 5));
+  else buildNewsFeed(liveNews.filter(a => /earn|quarter|eps|revenue|profit/i.test(a.headline)));
+}
+
+// ── Filters ──────────────────────────────────────────────────────────────────
+function toggleChip(el) {
+  el.parentElement.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+}
+
+function setRisk(level) {
+  riskLevel = level;
+  document.querySelectorAll('.risk-seg').forEach((s, i) => {
+    s.classList.remove('active-low','active-med','active-high');
+    if (i < level) s.classList.add(level <= 2 ? 'active-low' : level <= 3 ? 'active-med' : 'active-high');
+  });
+}
+setRisk(3);
+
+// ── AI Score Ring ────────────────────────────────────────────────────────────
+function scoreRing(score) {
+  const color = score >= 90 ? 'var(--green)' : score >= 75 ? 'var(--amber)' : 'var(--red)';
+  const r = 20, circ = 2 * Math.PI * r;
+  const dash = (score / 100) * circ;
+  return `
+    <div class="ai-score-block">
+      <div class="ai-score-label">AI Score</div>
+      <div class="ai-score-ring">
+        <svg viewBox="0 0 48 48" width="52" height="52">
+          <circle class="bg-ring" cx="24" cy="24" r="${r}" transform="rotate(-90 24 24)"/>
+          <circle class="score-ring" cx="24" cy="24" r="${r}" stroke="${color}"
+            stroke-dasharray="${circ}" stroke-dashoffset="${circ - dash}" transform="rotate(-90 24 24)"/>
+        </svg>
+        <div class="score-num" style="color:${color}">${score}</div>
+      </div>
+    </div>`;
+}
+
+// ── Sparkline ─────────────────────────────────────────────────────────────────
+function renderSparkline(data, up) {
+  const color = up ? 'var(--green)' : 'var(--red)';
+  const min = Math.min(...data), max = Math.max(...data);
+  const w = 280, h = 40;
+  const pts = data.map((v, i) => {
+    const x = (i / (data.length - 1)) * w;
+    const y = h - ((v - min) / (max - min || 1)) * h;
+    return `${x},${y}`;
+  }).join(' ');
+  return `<svg class="sparkline" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+    <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+}
+
+// ── Render Stock Cards ────────────────────────────────────────────────────────
+function renderStocks(picks, quotesMap) {
+  const sectorColors = {
+    Technology:'#7c3aed', Healthcare:'#8b5cf6', Finance:'#10b981',
+    Energy:'#f59e0b', Consumer:'#ec4899', Industrials:'#64748b'
+  };
+
+  return picks.map((pick, i) => {
+    const rank = i + 1;
+    const q = quotesMap[pick.ticker] || {};
+    const price = q.price || 0;
+    const chgPct = q.changePct || 0;
+    const up = q.up !== undefined ? q.up : true;
+    const sectorColor = sectorColors[pick.sector] || 'var(--accent)';
+
+    const catalysts = pick.catalysts || [];
+    const signals   = pick.signals   || [];
+
+    // fake sparkline from price context
+    const base = price || 100;
+    const spark = Array.from({length:8}, (_, k) => base * (0.97 + Math.random() * 0.06));
+    if (price) spark[spark.length - 1] = price;
+
+    return `
+    <div class="stock-card rank-${rank}" id="card-${pick.ticker}" onclick="toggleCard('${pick.ticker}')">
+      <div class="card-top">
+        <div class="rank-badge">#${rank}</div>
+        <div class="stock-logo" style="background:${sectorColor}22;color:${sectorColor}">${pick.ticker[0]}</div>
+        <div class="card-info">
+          <div class="card-ticker">${pick.ticker}</div>
+          <div class="card-name">${pick.reasoning || ''}</div>
+          <span class="card-sector" style="background:${sectorColor}22;color:${sectorColor}">${pick.sector || 'Equity'}</span>
+        </div>
+        <div class="card-price-block">
+          <div class="card-price" style="color:${up?'var(--green)':'var(--red)'}">${price ? fmt(price) : '--'}</div>
+          <div class="card-chg ${up?'up':'down'}">${chgPct >= 0 ? '+' : ''}${parseFloat(chgPct).toFixed(2)}%</div>
+        </div>
+        ${scoreRing(pick.score || 80)}
+      </div>
+
+      <div class="card-expanded">
+        <div class="card-divider"></div>
+
+        <div class="catalysts">
+          <div class="signal-title">⚡ Why Buy Today — 3 Key Catalysts</div>
+          ${catalysts.map((c, ci) => `
+            <div class="catalyst-item">
+              <div class="catalyst-num">${ci + 1}</div>
+              <div class="catalyst-body">
+                <div class="catalyst-title">${c.title}</div>
+                <div class="catalyst-desc">${c.desc}</div>
+              </div>
+            </div>`).join('')}
+        </div>
+
+        <div class="card-divider"></div>
+
+        <div class="sparkline-wrap">${renderSparkline(spark, up)}</div>
+
+        <div class="card-divider"></div>
+
+        <div class="ai-signals">
+          <div class="signal-title">🤖 AI Signal Breakdown</div>
+          ${signals.map(s => `<div class="signal-item"><span class="signal-icon">${s.icon}</span>${s.text}</div>`).join('')}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleCard(ticker) {
+  document.getElementById('card-' + ticker).classList.toggle('open');
+}
+
+// ── Analysis Runner ───────────────────────────────────────────────────────────
+async function runAnalysis() {
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = true;
+  const overlay = document.getElementById('loadingOverlay');
+  overlay.classList.add('active');
+
+  const steps = ['step1','step2','step3','step4','step5','step6'];
+  let si = 0;
+  const stepInterval = setInterval(() => {
+    if (si > 0) document.getElementById(steps[si-1]).classList.add('done');
+    if (si < steps.length) { document.getElementById(steps[si]).classList.add('show'); si++; }
+  }, 600);
+
+  try {
+    const filters = {
+      sector:    document.querySelector('#sectorChips .chip.active')?.textContent.trim() || 'All',
+      cap:       document.querySelector('#capChips .chip.active')?.textContent.trim() || 'All',
+      horizon:   document.querySelector('#horizonChips .chip.active')?.textContent.trim() || '1–4 weeks',
+      minReturn: document.getElementById('returnLabel').textContent,
+      riskLevel
+    };
+
+    const res = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ quotes: liveQuotes, filters, news: liveNews })
+    });
+
+    clearInterval(stepInterval);
+    steps.forEach(s => document.getElementById(s).classList.remove('show','done'));
+    overlay.classList.remove('active');
+
+    const data = await res.json();
+
+    if (data.error) {
+      const isFilter = data.error.includes('No stocks found');
+      document.getElementById('resultsContainer').innerHTML =
+        `<div class="error-banner">${isFilter ? '🔍' : '⚠️'} ${data.error}</div>`;
+      return;
+    }
+
+    const quotesMap = {};
+    liveQuotes.forEach(q => { quotesMap[q.symbol] = q; });
+
+    const now = new Date();
+    document.getElementById('resultsSub').textContent =
+      `${data.picks.length} ideas · Updated just now`;
+    document.getElementById('refreshTime').innerHTML =
+      `<div class="refresh-dot"></div> ${now.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`;
+
+    const sentiment = data.sentiment || 'neutral';
+    const sentPct   = data.sentimentPct || 55;
+    const sentColor = sentPct >= 60 ? 'var(--green)' : sentPct >= 40 ? 'var(--amber)' : 'var(--red)';
+
+    const aiSummary = `
+      <div class="ai-summary">
+        <div class="ai-icon">🤖</div>
+        <div>
+          <div class="ai-summary-title">AI Market Overview</div>
+          <div class="ai-summary-text">${data.summary}</div>
+        </div>
+      </div>`;
+
+    document.getElementById('resultsContainer').innerHTML = aiSummary + renderStocks(data.picks, quotesMap);
+  } catch (err) {
+    clearInterval(stepInterval);
+    overlay.classList.remove('active');
+    document.getElementById('resultsContainer').innerHTML =
+      `<div class="error-banner">⚠️ Network error: ${err.message}</div>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ── Live price refresh ────────────────────────────────────────────────────────
+async function loadQuotes() {
+  try {
+    const res = await fetch('/api/quotes');
+    const data = await res.json();
+    if (Array.isArray(data) && data.length > 0) {
+      liveQuotes = data.filter(q => q.price > 0);
+      buildTicker(liveQuotes);
+    }
+  } catch (e) { console.warn('Quotes error:', e); }
+}
+
+async function loadIndices() {
+  try {
+    const res = await fetch('/api/indices');
+    const data = await res.json();
+    if (Array.isArray(data)) updateIndices(data);
+  } catch (e) { console.warn('Indices error:', e); }
+}
+
+async function loadNews() {
+  try {
+    const res = await fetch('/api/news');
+    const data = await res.json();
+    if (data.articles && data.articles.length > 0) {
+      liveNews = data.articles;
+      buildNewsFeed(liveNews);
+    } else {
+      buildNewsFeed([]);
+    }
+  } catch (e) { console.warn('News error:', e); }
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+(async () => {
+  await Promise.all([loadQuotes(), loadIndices(), loadNews()]);
+  // Refresh quotes every 60s
+  setInterval(loadQuotes, 60000);
+  setInterval(loadIndices, 60000);
+})();
+</script>
+</body>
+</html>
