@@ -685,6 +685,28 @@ async function loadIndices() {
   } catch (e) { console.warn('Indices error:', e); }
 }
 
+async function loadFearGreed() {
+  try {
+    const res = await fetch('/api/feargreed');
+    const d = await res.json();
+    if (d.score == null) return;
+    const score = d.score;
+    const label = d.label;
+    const meter = document.getElementById('sentimentMeter');
+    const sentVal = document.getElementById('sentimentVal');
+    // Color by zone
+    const color = score <= 25 ? 'var(--red)' : score <= 45 ? '#f97316' :
+                  score <= 55 ? 'var(--amber)' : score <= 75 ? 'var(--green)' : '#22c55e';
+    // Draw 10-segment bar filled proportionally
+    meter.innerHTML = Array.from({length:10}, (_,i) =>
+      `<div class="s-seg" style="background:${i < Math.round(score/10) ? color : 'rgba(255,255,255,0.1)'}"></div>`
+    ).join('');
+    sentVal.textContent = `${label} (${score})`;
+    sentVal.style.color = color;
+    sentVal.title = 'Source: Fear & Greed Index — alternative.me';
+  } catch(e) { console.warn('Fear & Greed error:', e); }
+}
+
 async function loadNews() {
   try {
     const res = await fetch('/api/news');
@@ -700,10 +722,10 @@ async function loadNews() {
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 (async () => {
-  await Promise.all([loadQuotes(), loadIndices(), loadNews()]);
-  // Refresh quotes every 60s
+  await Promise.all([loadQuotes(), loadIndices(), loadNews(), loadFearGreed()]);
   setInterval(loadQuotes, 60000);
   setInterval(loadIndices, 60000);
+  setInterval(loadFearGreed, 3600000); // refresh every hour
 })();
 </script>
 </body>

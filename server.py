@@ -857,6 +857,84 @@ def get_universe():
     secs  = Counter(v['sector'] for v in STOCK_META.values())
     return jsonify({'total': len(STOCK_META), 'byCap': dict(caps), 'bySector': dict(secs)})
 
+# ── Fear & Greed Index (alternative.me — free, no key) ────────────────────
+_fg_cache = {'data': None, 'ts': 0}
+@app.route('/api/feargreed')
+def get_fear_greed():
+    now = time.time()
+    if _fg_cache['data'] and now - _fg_cache['ts'] < 3600:  # cache 1hr
+        return jsonify(_fg_cache['data'])
+    try:
+        r = requests.get('https://api.alternative.me/fng/?limit=7',
+                         timeout=8, headers={'User-Agent': 'Mozilla/5.0'})
+        items = r.json().get('data', [])
+        if not items:
+            raise ValueError('no data')
+        current = items[0]
+        score = int(current['value'])
+        label = current['value_classification']
+        history = [{'score': int(x['value']), 'label': x['value_classification']} for x in items]
+        result = {'score': score, 'label': label, 'history': history}
+        _fg_cache['data'] = result
+        _fg_cache['ts'] = now
+        return jsonify(result)
+    except Exception as e:
+        print(f"Fear & Greed error: {e}")
+        return jsonify({'score': None, 'label': 'Unavailable', 'history': []})
+
+# ── Finnhub real-time quote + company news (free key at finnhub.io) ────────
+@app.route('/api/finnhub/quote')
+def finnhub_quote():
+    token = os.environ.get('FINNHUB_API_KEY', '')
+    if not token:
+        return jsonify({'error': 'No FINNHUB_API_KEY set'}), 400
+    sym = request.args.get('symbol', 'AAPL').upper()
+    try:
+        r = requests.get(f'https://finnhub.io/api/v1/quote?symbol={sym}&token={token}', timeout=8)
+        d = r.json()
+        return jsonify({'symbol': sym, 'price': d.get('c'), 'change': d.get('d'),
+                        'changePct': d.get('dp'), 'prevClose': d.get('pc'),
+                        'high': d.get('h'), 'low': d.get('l'), 'open': d.get('o')})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/finnhub/news')
+def finnhub_news():
+    token = os.environ.get('FINNHUB_API_KEY', '')
+    if not token:
+        return jsonify({'articles': [], 'error': 'No FINNHUB_API_KEY'})
+    sym = request.args.get('symbol', '')
+    from datetime import date, timedelta
+    today = date.today().isoformat()
+    week_ago = (date.today() - timedelta(days=7)).isoformat()
+    try:
+        url = f'https://finnhub.io/api/v1/company-news?symbol={sym}&from={week_ago}&to={today}&token={token}'
+        r = requests.get(url, timeout=8)
+        items = r.json()[:5]
+        articles = [{'headline': x.get('headline',''), 'source': x.get('source',''),
+                     'url': x.get('url',''), 'summary': x.get('summary','')[:200]}
+                    for x in items if x.get('headline')]
+        return jsonify({'articles': articles, 'symbol': sym})
+    except Exception as e:
+        return jsonify({'articles': [], 'error': str(e)})
+
+@app.route('/api/finnhub/sentiment')
+def finnhub_sentiment():
+    token = os.environ.get('FINNHUB_API_KEY', '')
+    if not token:
+        return jsonify({'error': 'No FINNHUB_API_KEY'})
+    sym = request.args.get('symbol', 'AAPL').upper()
+    try:
+        r = requests.get(f'https://finnhub.io/api/v1/news-sentiment?symbol={sym}&token={token}', timeout=8)
+        d = r.json()
+        return jsonify({'symbol': sym,
+                        'bullish': d.get('sentiment', {}).get('bullishPercent'),
+                        'bearish': d.get('sentiment', {}).get('bearishPercent'),
+                        'buzz': d.get('buzz', {}).get('buzz'),
+                        'articlesInLastWeek': d.get('buzz', {}).get('articlesInLastWeek')})
+    except Exception as e:
+        return jsonify({'error': str(e)})
+
 # ── AI Analysis ────────────────────────────────────────────────────────────
 @app.route('/api/analyze', methods=['POST'])
 def analyze():
