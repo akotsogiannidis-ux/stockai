@@ -2,8 +2,9 @@ import os, json, time
 from datetime import datetime
 from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
-import yfinance as yf
 import requests
+import concurrent.futures
+import yfinance as yf
 from anthropic import Anthropic
 from dotenv import load_dotenv
 
@@ -704,34 +705,37 @@ _cache = {}   # sym → {price, prev, fetchedAt}
 _cache_time = 0
 CACHE_TTL = 300
 
+def fetch_one(sym):
+    """Fetch a single symbol via yfinance Ticker.history() — reliable on cloud."""
+    try:
+        tk = yf.Ticker(sym)
+        hist = tk.history(period='5d', interval='1d')
+        close = hist['Close'].dropna()
+        if close.empty:
+            return None
+        price = round(float(close.iloc[-1]), 2)
+        prev  = round(float(close.iloc[-2]), 2) if len(close) >= 2 else price
+        return (price, prev)
+    except Exception as e:
+        print(f"fetch_one error {sym}: {e}")
+        return None
+
 def batch_fetch(symbols):
-    """Fetch symbols via yfinance — cloud-safe small batches, threads=False."""
+    """Fetch symbols in parallel using Ticker.history() — cloud-safe."""
     result = {}
     if not symbols:
         return result
-    BATCH = 25  # smaller batches for cloud reliability
-    for i in range(0, len(symbols), BATCH):
-        batch = symbols[i:i+BATCH]
-        try:
-            raw = yf.download(batch, period='5d', interval='1d',
-                              progress=False, threads=False,
-                              group_by='ticker', auto_adjust=True)
-            if raw.empty:
-                continue
-            single = len(batch) == 1
-            for sym in batch:
-                try:
-                    close = raw['Close'] if single else raw[sym]['Close']
-                    close = close.dropna()
-                    if close.empty:
-                        continue
-                    price = round(float(close.iloc[-1]), 2)
-                    prev  = round(float(close.iloc[-2]), 2) if len(close) >= 2 else price
-                    result[sym] = (price, prev)
-                except:
-                    pass
-        except Exception as e:
-            print(f"batch_fetch error batch {i}: {e}")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+        futures = {ex.submit(fetch_one, sym): sym for sym in symbols}
+        for future in concurrent.futures.as_completed(futures, timeout=45):
+            sym = futures[future]
+            try:
+                val = future.result()
+                if val:
+                    result[sym] = val
+            except Exception as e:
+                print(f"batch_fetch future error {sym}: {e}")
+    print(f"batch_fetch: got {len(result)}/{len(symbols)} symbols")
     return result
 
 def get_quotes_for(symbols):
@@ -815,19 +819,13 @@ def get_quotes():
 def get_indices():
     result = []
     for sym in INDEX_SYMBOLS:
-        try:
-            tk = yf.Ticker(sym)
-            hist = tk.history(period='5d', interval='1d')
-            close = hist['Close'].dropna()
-            if close.empty:
-                raise ValueError('no data')
-            price = round(float(close.iloc[-1]), 2)
-            prev  = round(float(close.iloc[-2]), 2) if len(close) >= 2 else price
-            pct   = round(((price - prev) / prev) * 100, 2) if prev else 0
+        val = fetch_one(sym)
+        if val:
+            price, prev = val
+            pct = round(((price - prev) / prev) * 100, 2) if prev else 0
             result.append({'symbol': sym, 'name': INDEX_NAMES.get(sym, sym),
                            'price': price, 'changePct': pct, 'up': pct >= 0})
-        except Exception as e:
-            print(f"Index {sym} error: {e}")
+        else:
             result.append({'symbol': sym, 'name': INDEX_NAMES.get(sym, sym),
                            'price': None, 'changePct': 0, 'up': True})
     return jsonify(result)

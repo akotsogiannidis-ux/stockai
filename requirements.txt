@@ -1,6 +1,6 @@
 flask
 flask-cors
-yfinance
+yfinance==1.0.0
 anthropic
 python-dotenv
 requests
