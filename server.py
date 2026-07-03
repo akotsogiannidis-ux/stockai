@@ -1025,7 +1025,7 @@ Return ONLY valid JSON:
     try:
         client  = Anthropic(api_key=api_key)
         message = client.messages.create(
-            model='claude-sonnet-4-6', max_tokens=3500,
+            model='claude-opus-4-5', max_tokens=2500,
             messages=[{'role': 'user', 'content': prompt}]
         )
         text = message.content[0].text.strip()
