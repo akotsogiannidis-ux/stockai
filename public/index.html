@@ -192,6 +192,27 @@
 
   .sparkline-wrap { margin-top: 10px; }
   .sparkline { width: 100%; height: 40px; }
+
+  /* Agent tabs */
+  .agent-tab { background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font-size: 10px; font-weight: 600; color: var(--muted); cursor: pointer; transition: all 0.2s; }
+  .agent-tab.active { background: rgba(124,58,237,0.2); border-color: var(--accent); color: var(--accent2); }
+  .agent-panel { font-size: 11px; max-height: 220px; overflow-y: auto; }
+  .agent-status { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 10px; color: var(--muted); }
+  .agent-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); }
+  .agent-dot.idle { background: var(--green); }
+  .agent-dot.running { background: var(--amber); animation: pulse 1s infinite; }
+  .agent-dot.error { background: var(--red); }
+  .agent-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+  .agent-row:last-child { border-bottom: none; }
+  .agent-label { color: var(--text); font-weight: 500; }
+  .agent-val { color: var(--muted); font-size: 10px; text-align: right; }
+  .agent-val.up { color: var(--green); }
+  .agent-val.down { color: var(--red); }
+  .agent-badge { display: inline-block; padding: 1px 5px; border-radius: 4px; font-size: 9px; font-weight: 700; background: rgba(124,58,237,0.2); color: var(--accent2); }
+  .agent-signal { padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+  .agent-signal-type { font-size: 9px; color: var(--accent2); font-weight: 700; }
+  .agent-signal-sym { font-weight: 700; color: var(--text); }
+  .agent-signal-desc { font-size: 10px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -328,7 +349,8 @@
     </div>
   </div>
 
-  <div class="news-panel">
+  <div class="news-panel" style="display:flex;flex-direction:column;overflow:hidden;">
+    <!-- News tabs -->
     <div class="news-panel-header">
       <div class="news-panel-title">📰 Market Intelligence</div>
       <div class="news-panel-sub">Live news · AI-ready</div>
@@ -338,7 +360,24 @@
         <div class="news-tab" onclick="switchTab(this,'earnings')">Earnings</div>
       </div>
     </div>
-    <div class="news-feed" id="newsFeed"><div style="padding:20px;color:var(--muted);font-size:12px">Loading news...</div></div>
+    <div class="news-feed" id="newsFeed" style="flex:1;overflow-y:auto;min-height:0"><div style="padding:20px;color:var(--muted);font-size:12px">Loading news...</div></div>
+
+    <!-- AI Agents Section -->
+    <div style="border-top:1px solid var(--border);padding:16px 16px 8px;background:var(--surface)">
+      <div style="font-size:11px;font-weight:700;letter-spacing:1.2px;color:var(--muted);text-transform:uppercase;margin-bottom:12px">🤖 AI Agents</div>
+
+      <!-- Agent tabs -->
+      <div style="display:flex;gap:6px;margin-bottom:12px;">
+        <button class="agent-tab active" onclick="switchAgent(this,'news')" id="atab-news">📰 News</button>
+        <button class="agent-tab" onclick="switchAgent(this,'commodities')" id="atab-commodities">🛢️ Commodities</button>
+        <button class="agent-tab" onclick="switchAgent(this,'scanner')" id="atab-scanner">🔍 Scanner</button>
+      </div>
+
+      <!-- Agent panels -->
+      <div id="apanel-news" class="agent-panel"></div>
+      <div id="apanel-commodities" class="agent-panel" style="display:none"></div>
+      <div id="apanel-scanner" class="agent-panel" style="display:none"></div>
+    </div>
   </div>
 </div>
 
@@ -720,12 +759,103 @@ async function loadNews() {
   } catch (e) { console.warn('News error:', e); }
 }
 
+// ── Agent System ─────────────────────────────────────────────────────────────
+let _activeAgentTab = 'news';
+
+function switchAgent(el, name) {
+  document.querySelectorAll('.agent-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  document.querySelectorAll('.agent-panel').forEach(p => p.style.display = 'none');
+  document.getElementById('apanel-' + name).style.display = '';
+  _activeAgentTab = name;
+}
+
+function agentStatusDot(status) {
+  return `<div class="agent-dot ${status}"></div><span>${status === 'idle' ? 'Last ran' : status === 'running' ? 'Running...' : status === 'error' ? 'Error' : 'Starting...'}</span>`;
+}
+
+function renderNewsAgent(d) {
+  const r = d.results || {};
+  const top = r.topMentioned || [];
+  const spikes = r.spikes || [];
+  let html = `<div class="agent-status">${agentStatusDot(d.status)}<span style="margin-left:auto">${d.lastRun ? d.lastRun : 'Pending...'}</span></div>`;
+  if (!top.length) { html += `<div style="color:var(--muted);padding:8px 0;font-size:11px">Agent warming up — check back in ~1 min</div>`; return html; }
+  if (spikes.length) {
+    html += `<div style="color:var(--amber);font-size:10px;font-weight:700;margin-bottom:4px">⚡ Mention Spikes</div>`;
+    spikes.slice(0,3).forEach(s => {
+      html += `<div class="agent-row"><span class="agent-label">${s.name || s.ticker}</span><span class="agent-val up">+${s.delta}x mentions</span></div>`;
+    });
+  }
+  html += `<div style="color:var(--muted);font-size:10px;margin:6px 0 3px">Top Mentioned Today</div>`;
+  top.slice(0,8).forEach(t => {
+    html += `<div class="agent-row"><span class="agent-label">${t.name || t.ticker}</span><span class="agent-val">${t.mentions} mentions</span></div>`;
+  });
+  if (r.totalArticlesScanned) html += `<div style="color:var(--muted);font-size:10px;margin-top:6px">${r.totalArticlesScanned} articles scanned</div>`;
+  return html;
+}
+
+function renderCommoditiesAgent(d) {
+  const r = d.results || {};
+  const comms = r.commodities || [];
+  let html = `<div class="agent-status">${agentStatusDot(d.status)}<span style="margin-left:auto">${d.lastRun || 'Pending...'}</span></div>`;
+  if (!comms.length) { html += `<div style="color:var(--muted);font-size:11px;padding:8px 0">Agent warming up — check back in ~2 min</div>`; return html; }
+  comms.forEach(c => {
+    const chgColor = c.changePct >= 0 ? 'up' : 'down';
+    const arrow = c.changePct >= 0 ? '▲' : '▼';
+    html += `<div class="agent-row"><span class="agent-label">${c.name}</span><span class="agent-val ${chgColor}">${arrow} ${Math.abs(c.changePct).toFixed(2)}%</span></div>`;
+  });
+  const insights = r.insights || [];
+  if (insights.length) {
+    html += `<div style="margin-top:8px">`;
+    insights.slice(0,2).forEach(i => {
+      html += `<div style="font-size:10px;color:var(--muted);padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.04)">${i}</div>`;
+    });
+    html += `</div>`;
+  }
+  return html;
+}
+
+function renderScannerAgent(d) {
+  const r = d.results || {};
+  const signals = r.signals || [];
+  let html = `<div class="agent-status">${agentStatusDot(d.status)}<span style="margin-left:auto">${d.lastRun || 'Pending...'}</span></div>`;
+  if (r.marketRegime) {
+    const regColor = r.marketRegime === 'Bull' ? 'var(--green)' : r.marketRegime === 'Bear' ? 'var(--red)' : 'var(--amber)';
+    html += `<div style="font-size:10px;margin-bottom:6px">Regime: <strong style="color:${regColor}">${r.marketRegime}</strong>${r.vix ? ` · VIX ${r.vix}` : ''}</div>`;
+  }
+  if (!signals.length) { html += `<div style="color:var(--muted);font-size:11px;padding:4px 0">Agent warming up — check back in ~2 min</div>`; return html; }
+  signals.slice(0,6).forEach(s => {
+    html += `<div class="agent-signal">
+      <span class="agent-signal-sym">${s.symbol}</span>
+      <span class="agent-badge" style="margin-left:4px">${s.type}</span>
+      <span class="agent-signal-desc"> — ${s.description || ''}</span>
+    </div>`;
+  });
+  return html;
+}
+
+async function loadAgents() {
+  try {
+    const res = await fetch('/api/agents/status');
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.news) document.getElementById('apanel-news').innerHTML = renderNewsAgent(data.news);
+    if (data.commodities) document.getElementById('apanel-commodities').innerHTML = renderCommoditiesAgent(data.commodities);
+    if (data.scanner) document.getElementById('apanel-scanner').innerHTML = renderScannerAgent(data.scanner);
+  } catch(e) {
+    console.warn('Agents error:', e);
+    document.getElementById('apanel-news').innerHTML = '<div style="color:var(--muted);font-size:11px;padding:8px 0">Agents starting up...</div>';
+  }
+}
+
 // ── Init ──────────────────────────────────────────────────────────────────────
 (async () => {
   await Promise.all([loadQuotes(), loadIndices(), loadNews(), loadFearGreed()]);
   setInterval(loadQuotes, 60000);
   setInterval(loadIndices, 60000);
   setInterval(loadFearGreed, 3600000); // refresh every hour
+  loadAgents();
+  setInterval(loadAgents, 60000); // refresh agents every minute
 })();
 </script>
 </body>

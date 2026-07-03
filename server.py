@@ -1035,6 +1035,41 @@ Return ONLY valid JSON:
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+# ── Agent System ────────────────────────────────────────────────────────────
+try:
+    from agents import create_and_start_agents
+    _NEWS_API_KEY = os.environ.get('NEWS_API_KEY', '')
+    _AGENTS = create_and_start_agents(news_api_key=_NEWS_API_KEY)
+    print('🤖 Background agents started')
+except Exception as _ae:
+    _AGENTS = {}
+    print(f'⚠️  Agents failed to start: {_ae}')
+
+@app.route('/api/agents/status')
+def agents_status():
+    return jsonify({k: v.to_dict() for k, v in _AGENTS.items()})
+
+@app.route('/api/agents/news')
+def agents_news():
+    ag = _AGENTS.get('news')
+    if not ag:
+        return jsonify({'error': 'News agent not running'}), 503
+    return jsonify(ag.to_dict())
+
+@app.route('/api/agents/commodities')
+def agents_commodities():
+    ag = _AGENTS.get('commodities')
+    if not ag:
+        return jsonify({'error': 'Commodities agent not running'}), 503
+    return jsonify(ag.to_dict())
+
+@app.route('/api/agents/scanner')
+def agents_scanner():
+    ag = _AGENTS.get('scanner')
+    if not ag:
+        return jsonify({'error': 'Scanner agent not running'}), 503
+    return jsonify(ag.to_dict())
+
 if __name__ == '__main__':
     total = len(STOCK_META)
     from collections import Counter
